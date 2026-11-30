@@ -1,0 +1,19 @@
+{
+  "name": "@gozie-live/api",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "deploy": "wrangler deploy",
+    "test:password-hash": "node test/password-hash.mjs"
+  },
+  "devDependencies": {
+    "typescript": "~5.7.2",
+    "wrangler": "^4.50.0"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.4.0"
+  }
+}

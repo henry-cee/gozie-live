@@ -1,0 +1,30 @@
+{
+  "name": "@gozie-live/web",
+  "private": true,
+  "version": "0.4.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b --pretty",
+    "deploy": "wrangler deploy --config ../../services/api/wrangler.toml"
+  },
+  "dependencies": {
+    "qrcode.react": "^4.2.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "lucide-react": "^0.468.0",
+    "@cloudflare/realtimekit": "^2.1.0",
+    "@cloudflare/realtimekit-react": "^2.0.4",
+    "@cloudflare/realtimekit-react-ui": "^2.0.2",
+    "hls.js": "^1.7.4"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "~5.7.2",
+    "vite": "^6.0.5",
+    "wrangler": "^4.50.0"
+  }
+}
