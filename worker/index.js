@@ -690,7 +690,13 @@ async function realtimeKit(env, path, method = "POST", payload) {
   } catch {
     data = { error: raw };
   }
-  if (!response.ok || data.success === false) throw new Error("Cloudflare RealtimeKit API error (" + response.status + "): " + String(data.errors?.[0]?.message || data.error || raw).slice(0, 400));
+  if (!response.ok || data.success === false) {
+    const detail = data.error?.message || data.errors?.[0]?.message || data.message || data.error?.reason || data.error || raw;
+    const error = new Error("Cloudflare RealtimeKit API error (" + response.status + "): " + String(detail).slice(0, 400));
+    error.status = response.status;
+    error.details = data.error?.details || data.errors || null;
+    throw error;
+  }
   const responseData = data.data ?? data.result ?? data;
   return responseData.data ?? responseData;
 }
@@ -851,9 +857,25 @@ async function handle(req, env) {
       const meetingId = await ensureMeeting(env, session);
       let livestreamId = session.realtimekit_livestream_id || "", playbackUrl = session.playback_url || "";
       if (!livestreamId) {
-        const stream = await realtimeKit(env, "/meetings/" + encodeURIComponent(meetingId) + "/livestreams", "POST", { name: "gozie-live-" + session.public_id, video_config: { width: 1280, height: 720 } });
-        const streamInfo = stream.livestream || stream;
-        if (!streamInfo.id || !streamInfo.playback_url) throw new Error("RealtimeKit did not return a livestream playback URL.");
+        const meetingPath = "/meetings/" + encodeURIComponent(meetingId);
+        let streamInfo = null;
+        try {
+          const existing = await realtimeKit(env, meetingPath + "/livestream", "GET");
+          streamInfo = existing.livestream || existing.data?.livestream || null;
+        } catch (error) {
+          if (error.status !== 404) throw error;
+        }
+        if (!streamInfo?.id) {
+          try {
+            const created = await realtimeKit(env, meetingPath + "/livestreams", "POST", { name: "gozie-live-" + session.public_id, video_config: { width: 1280, height: 720 } });
+            streamInfo = created.livestream || created;
+          } catch (error) {
+            if (error.status !== 409) throw error;
+            const existing = await realtimeKit(env, meetingPath + "/livestream", "GET");
+            streamInfo = existing.livestream || existing.data?.livestream || null;
+          }
+        }
+        if (!streamInfo?.id || !streamInfo?.playback_url) throw new Error("RealtimeKit did not return an existing or newly created livestream playback URL.");
         livestreamId = streamInfo.id;
         playbackUrl = streamInfo.playback_url;
         await env.DB.prepare("UPDATE broadcast_sessions SET realtimekit_livestream_id=?,playback_url=? WHERE id=?").bind(livestreamId, playbackUrl, session.id).run();
