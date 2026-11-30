@@ -1,45 +1,59 @@
 # GOZIE LIVE
 
-GOZIE LIVE is a multi-camera streaming and broadcast-production application built on Cloudflare.
+GOZIE LIVE is a multi-camera streaming and broadcast-production application built with React and Cloudflare Workers, D1, Durable Objects, R2 and RealtimeKit.
 
 ## Open the application
 
-**[GOZIE LIVE on GitHub Pages](https://henry-cee.github.io/gozie-live/)**  
-**[GOZIE LIVE on Cloudflare](https://gozie-live.gozielive.workers.dev/gozie-live/)**
+- **[Open GOZIE LIVE](https://gozie-live.gozielive.workers.dev/gozie-live/)**
+- [GitHub Pages entry](https://henry-cee.github.io/gozie-live/) — redirects to the live application
+- [Source repository](https://github.com/henry-cee/gozie-live)
 
-The GitHub repository home page shows its README and source code. That is normal for a repository. Use the Cloudflare application link above to open the app.
+The repository home page displays this README and the source files. The website itself is served by the Cloudflare Worker.
 
-
-## GitHub Pages setup
-
-The GitHub Pages build is included. To publish the app at the GitHub Pages link above, enable it once: open repository **Settings → Pages**, then set **Build and deployment → Source** to **GitHub Actions**. After that, pushes to `main` publish automatically.
-
-## Cloudflare infrastructure
-
-- Workers — web application and API
-- D1 — host accounts, sessions and metadata
-- Durable Objects — per-session state and contributor admission
-- Realtime SFU — camera publishing and host preview transport
-- R2 — private uploads and recordings
-- Cron Triggers — expiry cleanup
-- RealtimeKit or Containers — pending final-programme compositing and streaming
-
-There is no Supabase or LiveKit integration in the current application code.
-
-## Provisioned resources
+## Deployed infrastructure
 
 - Worker: `gozie-live` on `gozielive.workers.dev`
 - D1 database: `gozie-live-db`
 - R2 bucket: `gozie-live-media`
-- Realtime SFU app: `GOZIE LIVE production media`
+- Durable Object: `SessionRoom`
+- Cloudflare RealtimeKit app: `GOZIE LIVE production broadcast`
+- Hourly cleanup trigger: `0 * * * *`
 
-## Current status
+The production Worker is on the RealtimeKit backend. It uses the existing D1 database and account records; the database was not recreated during the backend update.
 
-The Cloudflare Worker and application bundle are deployed. The D1, R2 and Durable Object bindings are configured, and the hourly cleanup trigger is set. Host accounts use D1-backed password registration and login. Camera publishing still needs the Realtime SFU app secret to be installed as a Worker secret and needs a real phone test.
+## Required final configuration
 
-The independent programme compositor, one final viewer stream, programme audio mixing and final recording are not yet deployed. The 200-camera figure is a configured admission ceiling, not a tested capacity result.
+The Worker still needs the secret `REALTIMEKIT_API_TOKEN` before meetings, camera participant tokens, managed livestreaming and recording can be exercised.
 
-See [the Cloudflare deployment status](docs/deployment/plan.md).
+Create a Cloudflare API token with **Realtime → Realtime Admin** permission, restricted to the GOZIE LIVE Cloudflare account. Then add it directly in Cloudflare Dashboard:
+
+**Workers & Pages → gozie-live → Settings → Variables and Secrets → Add → Secret**
+
+- Name: `REALTIMEKIT_API_TOKEN`
+- Value: the token you created
+
+Do not place this token in GitHub, frontend environment variables, source code, or chat. Cloudflare's RealtimeKit documentation says this token must be used only by the backend. See the [RealtimeKit API-token guidance](https://developers.cloudflare.com/realtime/realtimekit/faq/).
+
+The application will display a setup warning until the secret is available.
+
+## What is implemented
+
+- D1-backed host registration and sign-in
+- Session creation and contributor/viewer share links
+- RealtimeKit meeting and participant-token integration
+- Host and camera React meeting rooms
+- RealtimeKit-managed livestream and recording API integration
+- HLS audience-player component
+- Private R2 media uploads and retrieval
+- Durable Object contributor presence/admission
+- PBKDF2-HMAC-SHA256 password hashing with compatibility tests
+- Responsive mobile studio layout
+
+## Still not complete or not yet verified
+
+The independent custom programme compositor, automatic replacement of selected programme sources with uploaded media, and independent audio mixer are not deployed. RealtimeKit spotlight/pin controls are available in the host meeting UI, but that is not the same as a custom scene compositor.
+
+The configured 200-contributor admission ceiling is not a tested capacity guarantee. Real phone camera publishing, audience playback, recording completion and sustained multi-camera capacity still require end-to-end tests after the RealtimeKit secret is installed.
 
 ## Local development
 
