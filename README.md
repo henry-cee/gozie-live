@@ -9,6 +9,11 @@ GOZIE LIVE is a multi-camera streaming and broadcast-production application buil
 
 The GitHub repository home page shows its README and source code. That is normal for a repository. Use the Cloudflare application link above to open the app.
 
+
+## GitHub Pages setup
+
+The GitHub Pages build is included. To publish the app at the GitHub Pages link above, enable it once: open repository **Settings → Pages**, then set **Build and deployment → Source** to **GitHub Actions**. After that, pushes to `main` publish automatically.
+
 ## Cloudflare infrastructure
 
 - Workers — web application and API
