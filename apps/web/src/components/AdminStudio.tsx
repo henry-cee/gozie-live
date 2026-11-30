@@ -46,6 +46,11 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
  };
  useEffect(()=>{void refreshSessions().catch(e=>setError(e.message));},[]);
  useEffect(()=>{
+  let active=true;
+  apiRequest<Health>("/health").then(result=>{if(active)setHealth(result);}).catch(()=>{});
+  return()=>{active=false;};
+ },[]);
+ useEffect(()=>{
   setDetail(null);setShares(null);setShowShares(false);setHostToken("");
   if(!selectedId)return;
   let active=true;
@@ -162,6 +167,9 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
   <header className="topbar"><div className="brand-lockup"><div className="brand-mark"><Radio/></div><div><b>GOZIE LIVE</b><small>Cloudflare broadcast studio</small></div></div><div className="topbar-actions"><span className="user-email">{userEmail}</span><button className="icon-button" onClick={onSignOut} title="Sign out"><LogOut size={18}/></button></div></header>
   <section className="studio-heading"><div><span className="eyebrow">CONTROL ROOM</span><h1>Broadcast studio</h1><p>Create sessions, invite contributors and manage your live programme.</p></div><span className="status-pill"><span className="feed-live-dot"/> Cloudflare platform</span></section>
   {error&&<div className="inline-error">{error}</div>}{message&&<div className="inline-success">{message}</div>}
+   {health&&health.realtimeKit!=="configured"&&<div className="setup-note" role="status">
+    <b>Live broadcast setup is incomplete.</b> Host accounts and session scheduling work, but starting broadcasts, joining camera contributors and requesting recordings require the Cloudflare Worker secret <code>REALTIMEKIT_API_TOKEN</code>. Add a Cloudflare API token with the <b>Realtime Admin</b> permission to the <code>gozie-live</code> Worker secrets, then reload this page. Never put that token in the website or GitHub.
+   </div>}
   <div className="studio-layout">
    <aside className="studio-sidebar">
     <div className="panel-heading"><h3>Your sessions</h3><span>{sessions.length}</span></div>
@@ -178,7 +186,7 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
      <div className="session-overview"><div><span className="eyebrow">SELECTED SESSION</span><h2>{detail.session.title}</h2><p>Session status: <b>{detail.session.status}</b></p></div>
       <div className="overview-actions">
        <button className="secondary-button" onClick={()=>void getLinks()}><Share2 size={16}/> Share links</button>
-       {!isLive&&detail.session.status!=="ended"?<button className="primary-button" onClick={()=>void start()} disabled={busy}><Play size={16}/> Start broadcast</button>:null}
+       {!isLive&&detail.session.status!=="ended"?<button className="primary-button" onClick={()=>void start()} disabled={busy||(health!==null&&health.realtimeKit!=="configured")}><Play size={16}/> Start broadcast</button>:null}
        {isLive?<button className="danger-button" onClick={()=>void end()} disabled={busy}><Square size={15}/> End broadcast</button>:null}
        {detail.session.status==="ended"?<span className="status-pill">Broadcast ended</span>:null}
       </div>
