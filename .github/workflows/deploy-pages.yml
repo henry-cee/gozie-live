@@ -42,10 +42,10 @@ jobs:
     runs-on: ubuntu-latest
     needs: build
     steps:
+      # Enable GitHub Pages once in repository Settings > Pages > Source: GitHub Actions.
+      # The workflow token cannot create the Pages site on an unconfigured repository.
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
-        with:
-          enablement: true
       - name: Publish website
         id: deployment
         uses: actions/deploy-pages@v4
