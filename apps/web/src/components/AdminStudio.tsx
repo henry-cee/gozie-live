@@ -17,6 +17,7 @@ type Detail={
  viewerCount:number;activeCameraSlots:number;mediaEngine:string;programmeAvailable:boolean;playbackUrl:string|null;
 };
 type Shares={contributorUrl:string;viewerUrl:string};
+type Health={database:string;r2:string;realtimeKit:string};
 
 export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSignOut:()=>void}){
  const [sessions,setSessions]=useState<Session[]>([]);
@@ -31,6 +32,7 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
  const [error,setError]=useState("");
  const [message,setMessage]=useState("");
  const [showShares,setShowShares]=useState(false);
+ const [health,setHealth]=useState<Health|null>(null);
 
  const refreshSessions=async()=>{
   const rows=await apiRequest<Session[]>("/v1/sessions");
