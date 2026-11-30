@@ -1,68 +1,67 @@
-# GOZIE LIVE — Cloudflare-only deployment status
+# GOZIE LIVE — Cloudflare deployment status
 
-## Production URL
+## Production URLs
 
-**Application:** https://gozie-live.gozielive.workers.dev/gozie-live/
+- **Application:** https://gozie-live.gozielive.workers.dev/gozie-live/
+- **GitHub Pages entry:** https://henry-cee.github.io/gozie-live/ (redirects to the application)
+- **Source repository:** https://github.com/henry-cee/gozie-live
 
-The GitHub repository home page displays the README and source code. It is not the application website. Open the Cloudflare Worker URL above.
+## Production Cloudflare resources
 
-## Provisioned Cloudflare resources
-
-- Dedicated account: **Live Stream**.
-- Workers subdomain: `gozielive.workers.dev`.
+- Account: dedicated **Live Stream** Cloudflare account.
+- Account ID: `d210fdaad025b0bddf6276048c4e1957`.
 - Worker: `gozie-live`.
-- Latest deployed Worker deployment ID: `83e65df817014bfbbd0d858f62963cee`.
-- Worker subdomain access: enabled.
-- D1 database: `gozie-live-db`, APAC, ID `67f8680e-5c19-4cc6-b082-65d12dc7846a`.
-- R2 bucket: `gozie-live-media`, private.
+- Latest verified Worker deployment: `fde6db6d-8891-40d0-ab59-2849692aeee1`.
+- Latest Worker version: `aa9fcfdb-aae9-4c71-b857-9c77e45d7675`, currently receiving 100% of traffic.
+- D1 database: `gozie-live-db`, ID `67f8680e-5c19-4cc6-b082-65d12dc7846a`.
+- R2 bucket: `gozie-live-media`.
 - Durable Object: `SessionRoom`, SQLite-backed.
-- Realtime SFU application: `GOZIE LIVE production media`, app ID `a15d31f644b96a0376362c254686ea40`.
-- Hourly Cron Trigger: `0 * * * *`.
+- RealtimeKit app: `GOZIE LIVE production broadcast`, ID `40b677dd-61ec-4310-b75c-f2b66610ee7b`.
+- Existing RealtimeKit presets: `gozie_host` and `gozie_camera`.
+- Hourly cleanup trigger: `0 * * * *`.
 
-## Cloudflare-only architecture
+## Cloudflare architecture
 
-- **Workers:** serves the web application and same-origin API.
-- **D1:** host accounts, sessions, contributors, production commands and recording metadata.
-- **Durable Objects:** per-session contributor admission and presence.
-- **Realtime SFU:** WebRTC camera publishing and host preview subscriptions.
-- **R2:** private media uploads and recording storage.
-- **Cron:** removes stored recording objects after their seven-day expiry.
-- **RealtimeKit or Containers:** candidate server-side programme production and streaming. Not deployed yet.
+- **Workers:** serves the React website and same-origin API.
+- **D1:** host accounts, sessions, contributors, assets and recording metadata.
+- **Durable Objects:** per-session participant admission and presence.
+- **RealtimeKit:** host/camera meetings, participant credentials, managed livestream and recording API integration.
+- **R2:** private media uploads and file retrieval.
+- **Cron:** removes expired recording objects and expired login/viewer presence.
 
-No Supabase or LiveKit integration is part of the application stack.
+No Supabase or LiveKit integration is used.
 
-## Implemented and deployed foundations
+## Verified deployment work
 
-- React Admin, Camera and Viewer interfaces are bundled inside the Worker.
-- D1-backed password registration/login, session management and share links.
-- PBKDF2 password hashing and opaque HttpOnly database-backed session cookies.
-- Per-session Durable Object admission code with a maximum of 200 active contributor slots and stale-presence expiry.
-- Cloudflare Realtime SFU WebRTC publishing and host-preview negotiation code.
-- Private R2 image/video/audio upload and authenticated asset retrieval.
-- Hourly expired-recording cleanup job.
-- Health endpoint reports D1, R2 and Realtime SFU configuration status.
+- GitHub Pages root entry is an `index.html` redirect to the Cloudflare application; `.nojekyll` is present.
+- The new GitHub repository contains the complete source project and compiled `cloudflare-build` artifact.
+- GitHub Actions typecheck, PBKDF2 compatibility test, frontend build, Worker compilation and configuration dry-run succeeded for the deployed source revision.
+- The live Worker was updated to the RealtimeKit backend from the new repository. The previous Realtime SFU-only API implementation was replaced.
+- Worker bindings were retained, and RealtimeKit account/app identifiers were added.
+- Existing D1 data was preserved. At the time of verification it contained one host account and one login session; no broadcast sessions had yet been created.
+- The deployed `SessionRoom` Durable Object uses the same participant table schema/protocol as the new source implementation.
 
-Host registration does not require email sending or a separate domain. Password recovery is not implemented yet, so hosts should keep their password safe.
+## Required secret before live media tests
 
-The latest source revision passed CI: dependency installation, TypeScript checks, frontend production build, asset bundling, Worker compilation, deployment artifact packaging and Worker configuration dry-run. That tested build was deployed as Worker deployment `83e65df817014bfbbd0d858f62963cee`. The public page and actual media paths still need browser/device verification.
+The Worker currently has no `REALTIMEKIT_API_TOKEN` secret. Without it, the backend intentionally refuses to create RealtimeKit meetings or participant tokens. Host registration and sign-in remain D1-backed, but broadcast start, camera joining, managed livestream and recording cannot be completed until this is configured.
 
-## Required secure configuration still outstanding
+Create a Cloudflare API token with **Realtime → Realtime Admin** permission and restrict it to this account. Then add it as a Worker secret:
 
-1. **Worker secret `REALTIME_SFU_APP_SECRET`:** install it through Cloudflare Dashboard → Workers & Pages → `gozie-live` → Settings → Variables and Secrets → Add secret. Use the secret belonging to the Realtime SFU application. Do not put it in GitHub, chat, or frontend variables.
-2. Once the secret is set, verify `GET /health` reports the Realtime SFU as configured, then test a camera phone and the host preview.
+**Cloudflare Dashboard → Workers & Pages → gozie-live → Settings → Variables and Secrets → Add → Secret**
 
-## Programme production not yet deployed
+- Secret name: `REALTIMEKIT_API_TOKEN`
+- Secret value: the newly created token
 
-The current system does not yet switch camera sources into a final broadcast, mix all source audio, deliver a final programme to viewers, or produce a final-programme MP4 recording. The host dashboard labels the programme engine as unavailable. The next engineering milestone is a verified Cloudflare RealtimeKit composite/RTMP path or a Cloudflare Container compositor.
+Keep it server-side. Do not store it in GitHub, the frontend, source files, or chat. The current Cloudflare connection does not have the API Tokens Read/Write permission, so this token must be created in the Cloudflare dashboard by the account owner.
 
-The SFU's WebSocket video adapter is snapshot-oriented and cannot be treated as a normal continuous 30 fps video feed. The programme engine must use a supported continuous media path.
+After saving the secret, recheck `GET /health`; its `realtimeKit` field should report `configured`. Then test account sign-in, create a session, start a broadcast, join with a camera phone, check viewer playback, and test a recording.
 
-## Capacity and retention
+## Programme-production limitations
 
-The configured 200-contributor limit is an admission ceiling, not a performance guarantee. Load testing must progress through 1, 5, 20, 50, 100, 150 and 200 camera contributors, then independently test viewers.
+The application integrates RealtimeKit's managed meeting/livestream and recording APIs, but the independent custom programme compositor is not deployed. Automatic source replacement using uploaded media and an independent audio mixer are also not connected. RealtimeKit host spotlight/pin controls do not constitute a custom scene compositor.
 
-When recording is implemented, expiry must be calculated from session end plus seven days. The hourly cleanup job is configured, but there are no final-programme recordings until the compositor and recorder exist.
+The configured 200-contributor admission ceiling is not a performance guarantee. Multi-camera, viewer and recording capacity still needs staged real-device/load testing.
 
-## Cost
+## Cost and operations
 
-Cloudflare-only does not mean free or unlimited. Realtime egress, RealtimeKit exports (if selected), Workers, D1, R2 storage/operations, and any Containers/Stream delivery may incur usage charges. Do not start a high-volume public session until pricing and account limits are checked.
+Cloudflare-only does not mean free or unlimited. Realtime egress, RealtimeKit recording/livestream usage, Workers, D1, R2 operations and storage may incur usage charges. Confirm account pricing and limits before a high-volume public event.
