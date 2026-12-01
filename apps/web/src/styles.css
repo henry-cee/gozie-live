@@ -288,7 +288,7 @@
  position:fixed;inset:0;z-index:100;width:100%;height:100%;
  border:0;padding:0;background:rgba(0,0,0,.54);cursor:pointer;
 }
-.studio-shell .studio-main{width:min(100% - 32px,1420px);margin:0 auto;min-height:360px}
+.studio-shell .studio-main{width:min(calc(100% - 32px),1420px);margin:0 auto;min-height:360px}
 .settings-page .appearance-card{gap:0}
 .appearance-control{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:15px 0}
 .appearance-control+.appearance-control{border-top:1px solid var(--appearance-divider,#303030)}
@@ -341,7 +341,7 @@
 .studio-shell[data-theme="dark"] .programme-panel{background:#212121;border-color:#383838}
 .studio-shell[data-theme="dark"] .session-item{color:#f1f1f1}
 .studio-shell[data-theme="dark"] .session-item.selected{background:color-mix(in srgb,var(--gozie-accent) 15%,#212121)}
-.studio-shell[data-theme="dark"] .studio-shell input:not([type=file]){background:#121212;color:#f1f1f1;border-color:#444}
+.studio-shell[data-theme="dark"] input:not([type=file]){background:#121212;color:#f1f1f1;border-color:#444}
 .studio-shell[data-theme="dark"] .secondary-button{background:#303030;border-color:#454545;color:#f1f1f1}
 .studio-shell[data-theme="dark"] .status-pill{background:#272727;border-color:#444;color:#eee}
 .studio-shell[data-theme="dark"] .empty-state.compact,
@@ -386,7 +386,7 @@
 .studio-shell[data-theme="light"] .session-item.selected{background:color-mix(in srgb,var(--gozie-accent) 9%,#fff);border-color:var(--gozie-accent)}
 .studio-shell[data-theme="light"] .session-item small{color:#5f6368}
 .studio-shell[data-theme="light"] .panel-heading span{background:#e8eaed;color:#5f6368}
-.studio-shell[data-theme="light"] .studio-shell input:not([type=file]){background:#fff;color:#202124;border-color:#dadce0}
+.studio-shell[data-theme="light"] input:not([type=file]){background:#fff;color:#202124;border-color:#dadce0}
 .studio-shell[data-theme="light"] .secondary-button{background:#f1f3f4;border-color:#dadce0;color:#202124}
 .studio-shell[data-theme="light"] .danger-button{background:#fce8e6;border-color:#f5c6c3;color:#b3261e}
 .studio-shell[data-theme="light"] .status-pill{background:#f1f3f4;border-color:#dadce0;color:#3c4043}
