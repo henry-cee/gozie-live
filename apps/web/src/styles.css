@@ -467,3 +467,7 @@
  .host-camera-selector-list{display:grid;grid-template-columns:1fr}
  .host-camera-choice{width:100%;justify-content:flex-start}
 }
+
+.recorded-session-player{display:flex;flex-direction:column;gap:10px;align-items:stretch;overflow:hidden}
+.recorded-session-player video{width:100%;max-height:75vh;background:#000;object-fit:contain}
+.recorded-session-player>small{padding:0 12px 12px;color:var(--appearance-muted,#aaa);font-size:11px}
