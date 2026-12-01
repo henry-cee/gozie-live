@@ -1080,7 +1080,7 @@ async function handle(req, env) {
       if (!object2?.body) return fail("The saved recording was not found in R2.", 404);
       return new Response(object2.body, { headers: { "content-type": "video/mp4", "content-length": String(size), "accept-ranges": "bytes", "content-disposition": "inline", "cache-control": "private,no-store" } });
     }
-    const match = /^bytes=(\\d*)-(\\d*)$/.exec(range.trim());
+    const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
     if (!match) return new Response(null, { status: 416, headers: { "content-range": "bytes */" + size, "accept-ranges": "bytes" } });
     let start, end;
     if (match[1] === "") {
