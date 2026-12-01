@@ -62,6 +62,32 @@ async function realtimeKit(env:Env,path:string,method="POST",payload?:unknown){
  const responseData=data.data??data.result??data;
  return responseData.data??responseData;
 }
+async function mirrorRecordingToR2(env:Env,row:{id:string;session_id:string;provider_recording_id:string},details:any){
+ if(String(details.status||"").toUpperCase()!=="UPLOADED"||!details.download_url)return false;
+ const videoResponse=await fetch(details.download_url);
+ if(!videoResponse.ok||!videoResponse.body)throw new Error("The finished programme video could not be downloaded from RealtimeKit.");
+ const prefix="sessions/"+row.session_id+"/recordings/"+row.id;
+ const videoKey=prefix+"/programme.mp4";
+ let audioKey:string|null=null;
+ await env.MEDIA_BUCKET.put(videoKey,videoResponse.body,{httpMetadata:{contentType:"video/mp4"}});
+ try{
+  const audioUrl=details.audio_download_url||details.download_audio_url;
+  if(audioUrl){
+   const audioResponse=await fetch(audioUrl);
+   if(audioResponse.ok&&audioResponse.body){
+    audioKey=prefix+"/mixed-audio.aac";
+    await env.MEDIA_BUCKET.put(audioKey,audioResponse.body,{httpMetadata:{contentType:"audio/aac"}});
+   }
+  }
+  await env.DB.prepare("UPDATE recordings SET provider_type='r2',provider_recording_id=NULL,object_key=?,audio_object_key=?,download_url=NULL,status='READY',size_bytes=? WHERE id=? AND session_id=? AND provider_type='realtimekit' AND deleted_at IS NULL")
+   .bind(videoKey,audioKey,details.file_size||null,row.id,row.session_id).run();
+  return true;
+ }catch(error){
+  await env.MEDIA_BUCKET.delete(videoKey).catch(()=>undefined);
+  if(audioKey)await env.MEDIA_BUCKET.delete(audioKey).catch(()=>undefined);
+  throw error;
+ }
+}
 async function ensureMeeting(env:Env,session:Session):Promise<string>{
  if(session.realtimekit_meeting_id)return session.realtimekit_meeting_id;
  const created=await realtimeKit(env,"/meetings","POST",{title:session.title,session_keep_alive_time_in_secs:600,live_stream_on_start:false,record_on_start:false});
@@ -176,7 +202,7 @@ async function handle(req:Request,env:Env):Promise<Response>{
    const [cs,assets,recordings,viewers,roomResponse]=await Promise.all([
     env.DB.prepare("SELECT id,display_name,status,audio_muted,realtimekit_participant_id,created_at FROM contributors WHERE session_id=? AND status!='removed' ORDER BY created_at").bind(session.id).all(),
     env.DB.prepare("SELECT id,asset_kind,content_type,file_name,created_at FROM media_assets WHERE session_id=? ORDER BY created_at DESC").bind(session.id).all(),
-    env.DB.prepare("SELECT id,provider_type,provider_recording_id,status,created_at,expires_at,deleted_at,size_bytes FROM recordings WHERE session_id=? AND deleted_at IS NULL AND expires_at>? ORDER BY created_at DESC").bind(session.id,now()).all(),
+    env.DB.prepare("SELECT id,provider_type,provider_recording_id,status,created_at,expires_at,deleted_at,size_bytes,CASE WHEN audio_object_key IS NULL THEN 0 ELSE 1 END AS audio_available FROM recordings WHERE session_id=? AND deleted_at IS NULL AND expires_at>? ORDER BY created_at DESC").bind(session.id,now()).all(),
     env.DB.prepare("SELECT count(*) AS count FROM viewer_presence WHERE session_id=? AND expires_at>?").bind(session.id,now()).first<{count:number}>(),
     room(env,session.id).fetch(new Request("https://session/snapshot"))
    ]);
@@ -297,6 +323,25 @@ async function handle(req:Request,env:Env):Promise<Response>{
    const key="sessions/"+session.id+"/assets/"+uuid(),aid=uuid();await env.MEDIA_BUCKET.put(key,file.stream(),{httpMetadata:{contentType:file.type}});
    await env.DB.prepare("INSERT INTO media_assets(id,session_id,owner_id,asset_kind,object_key,content_type,file_name,size_bytes) VALUES(?,?,?,?,?,?,?,?)").bind(aid,session.id,user.id,kind,key,file.type,file.name.slice(0,180),file.size).run();return json({asset:{id:aid,asset_kind:kind,content_type:file.type,file_name:file.name}},201);
   }
+  if(action.startsWith("assets/")&&method==="DELETE"){
+   const aid=action.split("/")[1];
+   const asset=await env.DB.prepare("SELECT object_key FROM media_assets WHERE id=? AND session_id=? AND owner_id=?").bind(aid,session.id,user.id).first<{object_key:string}>();
+   if(!asset)return fail("Media item not found.",404);
+   await env.MEDIA_BUCKET.delete(asset.object_key);
+   await env.DB.prepare("DELETE FROM media_assets WHERE id=? AND session_id=? AND owner_id=?").bind(aid,session.id,user.id).run();
+   return json({deleted:true,message:"Media file permanently deleted from GOZIE LIVE R2."});
+  }
+  if(action.startsWith("recordings/")&&method==="DELETE"){
+   const rid=action.split("/")[1];
+   const recording=await env.DB.prepare("SELECT object_key,audio_object_key,provider_type FROM recordings WHERE id=? AND session_id=? AND deleted_at IS NULL").bind(rid,session.id).first<{object_key:string;audio_object_key:string|null;provider_type:string}>();
+   if(!recording)return fail("Recording not found.",404);
+   if(recording.provider_type!=="r2"||!recording.object_key||recording.object_key.startsWith("realtimekit:"))
+    return fail("This recording has not finished copying into your GOZIE LIVE R2 bucket yet. Delete is available once the private R2 copy is ready.",409);
+   await env.MEDIA_BUCKET.delete(recording.object_key);
+   if(recording.audio_object_key)await env.MEDIA_BUCKET.delete(recording.audio_object_key);
+   await env.DB.prepare("UPDATE recordings SET deleted_at=?,status='deleted',object_key='',audio_object_key=NULL,download_url=NULL WHERE id=? AND session_id=?").bind(now(),rid,session.id).run();
+   return json({deleted:true,message:"Recording video and mixed-audio files permanently deleted from GOZIE LIVE R2."});
+  }
   if(action.startsWith("assets/")&&action.endsWith("/file")&&method==="GET"){
    const aid=action.split("/")[1],a=await env.DB.prepare("SELECT object_key,content_type FROM media_assets WHERE id=? AND session_id=?").bind(aid,session.id).first<{object_key:string;content_type:string}>();if(!a)return fail("Asset not found.",404);
    const obj=await env.MEDIA_BUCKET.get(a.object_key);if(!obj?.body)return fail("Asset missing.",404);return new Response(obj.body,{headers:{"content-type":a.content_type,"cache-control":"private,no-store"}});
@@ -309,7 +354,7 @@ async function handle(req:Request,env:Env):Promise<Response>{
  }
  if(path==="/v1/recordings/download"&&method==="GET"){
   const u=await auth(req,env),rid=url.searchParams.get("id")||"";
-  const row=await env.DB.prepare("SELECT rec.provider_type,rec.provider_recording_id,rec.object_key FROM recordings rec JOIN broadcast_sessions s ON s.id=rec.session_id WHERE rec.id=? AND s.owner_id=? AND rec.deleted_at IS NULL AND rec.expires_at>?").bind(rid,u.id,now()).first<{provider_type:string;provider_recording_id:string|null;object_key:string}>();
+  const row=await env.DB.prepare("SELECT rec.provider_type,rec.provider_recording_id,rec.object_key,rec.audio_object_key FROM recordings rec JOIN broadcast_sessions s ON s.id=rec.session_id WHERE rec.id=? AND s.owner_id=? AND rec.deleted_at IS NULL AND rec.expires_at>?").bind(rid,u.id,now()).first<{provider_type:string;provider_recording_id:string|null;object_key:string;audio_object_key:string|null}>();
   if(!row)return fail("Recording unavailable or expired.",404);
   if(row.provider_type==="realtimekit"&&row.provider_recording_id){
    const details=await realtimeKit(env,"/recordings/"+encodeURIComponent(row.provider_recording_id),"GET");
@@ -319,20 +364,28 @@ async function handle(req:Request,env:Env):Promise<Response>{
    const target=new URL(downloadUrl);if(target.protocol!=="https:")return fail("Recording download URL is invalid.",502);
    return Response.redirect(target.toString(),302);
   }
-  const obj=await env.MEDIA_BUCKET.get(row.object_key);if(!obj?.body)return fail("Recording file missing.",404);
-  return new Response(obj.body,{headers:{"content-type":"video/mp4","content-disposition":"attachment","cache-control":"private,no-store"}});
+  const audio=url.searchParams.get("format")==="audio";
+  const key=audio?row.audio_object_key:row.object_key;
+  if(!key)return fail(audio?"Mixed audio is not available yet.":"Recording file missing.",404);
+  const obj=await env.MEDIA_BUCKET.get(key);if(!obj?.body)return fail("Recording file missing.",404);
+  return new Response(obj.body,{headers:{"content-type":audio?"audio/aac":"video/mp4","content-disposition":"attachment","cache-control":"private,no-store"}});
  }
  if(path==="/v1/public/recordings/download"&&method==="GET"){
   const session=await byCode(env,url.searchParams.get("code")||"","viewer"),rid=url.searchParams.get("id")||"";
-  const row=await env.DB.prepare("SELECT provider_type,provider_recording_id,object_key FROM recordings WHERE id=? AND session_id=? AND deleted_at IS NULL AND expires_at>?").bind(rid,session.id,now()).first<{provider_type:string;provider_recording_id:string|null;object_key:string}>();
+  const row=await env.DB.prepare("SELECT provider_type,provider_recording_id,object_key,audio_object_key FROM recordings WHERE id=? AND session_id=? AND deleted_at IS NULL AND expires_at>?").bind(rid,session.id,now()).first<{provider_type:string;provider_recording_id:string|null;object_key:string;audio_object_key:string|null}>();
   if(!row)return fail("Recording unavailable or expired.",404);
   if(row.provider_type==="realtimekit"&&row.provider_recording_id){
    const details=await realtimeKit(env,"/recordings/"+encodeURIComponent(row.provider_recording_id),"GET");
-   if(!details.download_url)return fail("Recording is still being processed. Try again later.",409);
-   const target=new URL(details.download_url);if(target.protocol!=="https:")return fail("Recording download URL is invalid.",502);
+   const audio=url.searchParams.get("format")==="audio";
+   const remote=audio?(details.audio_download_url||details.download_audio_url):details.download_url;
+   if(!remote)return fail(audio?"Mixed audio is not available yet.":"Recording is still being processed. Try again later.",409);
+   const target=new URL(remote);if(target.protocol!=="https:")return fail("Recording download URL is invalid.",502);
    return Response.redirect(target.toString(),302);
   }
-  const obj=await env.MEDIA_BUCKET.get(row.object_key);if(!obj?.body)return fail("Recording file missing.",404);
+  const audio=url.searchParams.get("format")==="audio";
+  const key=audio?row.audio_object_key:row.object_key;
+  if(!key)return fail(audio?"Mixed audio is not available yet.":"Recording file missing.",404);
+  const obj=await env.MEDIA_BUCKET.get(key);if(!obj?.body)return fail("Recording file missing.",404);
   return new Response(obj.body,{headers:{"content-type":"video/mp4","content-disposition":"attachment","cache-control":"private,no-store"}});
  }
  return fail("Not found.",404);
@@ -369,10 +422,24 @@ export default {
   }catch(e){if(e instanceof Response)return e;return json({error:e instanceof Error?e.message:"Unexpected server error."},500);}
  },
  async scheduled(_controller:unknown,env:Env){
-  const rows=await env.DB.prepare("SELECT id,object_key,provider_type FROM recordings WHERE expires_at<=? AND deleted_at IS NULL LIMIT 100").bind(now()).all<{id:string;object_key:string;provider_type:string}>();
+  const pending=await env.DB.prepare("SELECT id,session_id,provider_recording_id FROM recordings WHERE provider_type='realtimekit' AND provider_recording_id IS NOT NULL AND deleted_at IS NULL LIMIT 20").all<{id:string;session_id:string;provider_recording_id:string}>();
+  for(const r of pending.results){
+   try{
+    const details=await realtimeKit(env,"/recordings/"+encodeURIComponent(r.provider_recording_id),"GET");
+    if(String(details.status||"").toUpperCase()==="UPLOADED"&&details.download_url){
+     await mirrorRecordingToR2(env,r,details);
+    }else{
+     await env.DB.prepare("UPDATE recordings SET status=? WHERE id=? AND provider_type='realtimekit'").bind(details.status||"PROCESSING",r.id).run();
+    }
+   }catch{/* Retry on the next scheduled run. */}
+  }
+  const rows=await env.DB.prepare("SELECT id,object_key,audio_object_key,provider_type FROM recordings WHERE expires_at<=? AND deleted_at IS NULL LIMIT 100").bind(now()).all<{id:string;object_key:string;audio_object_key:string|null;provider_type:string}>();
   for(const r of rows.results){
-   if(r.provider_type!=="realtimekit")await env.MEDIA_BUCKET.delete(r.object_key);
-   await env.DB.prepare("UPDATE recordings SET deleted_at=?,status='expired' WHERE id=?").bind(now(),r.id).run();
+   if(r.provider_type==="r2"){
+    if(r.object_key)await env.MEDIA_BUCKET.delete(r.object_key);
+    if(r.audio_object_key)await env.MEDIA_BUCKET.delete(r.audio_object_key);
+   }
+   await env.DB.prepare("UPDATE recordings SET deleted_at=?,status='expired',object_key='',audio_object_key=NULL WHERE id=?").bind(now(),r.id).run();
   }
   await env.DB.prepare("DELETE FROM auth_sessions WHERE expires_at<=?").bind(now()).run();
   await env.DB.prepare("DELETE FROM viewer_presence WHERE expires_at<=?").bind(now()).run();
