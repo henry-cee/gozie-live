@@ -899,13 +899,14 @@ async function handle(req, env) {
         max_seconds: 86400,
         realtimekit_bucket_config: { enabled: true },
         video_config: { codec: "H264", width: 1280, height: 720, export_file: true },
-        audio_config: { channel: "stereo", codec: "AAC", export_file: false },
+        // RealtimeKit records participant audio into the composite and exports the stereo mix separately.
+        audio_config: { channel: "stereo", codec: "AAC", export_file: true },
         file_name_prefix: "gozie-live-" + session.public_id
       });
-      const recordingInfo = recording.recording || recording;
+      const recordingInfo = recording.recording || recording.data?.recording || recording;
       if (!recordingInfo.id) throw new Error("RealtimeKit did not return a recording ID.");
       const providerRecordingId = recordingInfo.id, recordingId = uuid(), futureExpiry = "2099-12-31T23:59:59.999Z", objectKey = "realtimekit:" + providerRecordingId;
-      await env.DB.prepare("INSERT INTO recordings(id,session_id,object_key,created_at,expires_at,provider_type,provider_recording_id,download_url,status) VALUES(?,?,?,?,?,'realtimekit',?,?,?)").bind(recordingId, session.id, objectKey, now(), futureExpiry, recording.id, recordingInfo.download_url || null, recordingInfo.status || "INVOKED").run();
+      await env.DB.prepare("INSERT INTO recordings(id,session_id,object_key,created_at,expires_at,provider_type,provider_recording_id,download_url,status) VALUES(?,?,?,?,?,'realtimekit',?,?,?)").bind(recordingId, session.id, objectKey, now(), futureExpiry, providerRecordingId, recordingInfo.download_url || null, recordingInfo.status || "INVOKED").run();
       await env.DB.prepare("UPDATE broadcast_sessions SET realtimekit_recording_id=? WHERE id=?").bind(providerRecordingId, session.id).run();
       return json({ recordingId: providerRecordingId, status: recordingInfo.status || "INVOKED", message: "Composite recording has been requested from RealtimeKit." }, 202);
     }
@@ -980,8 +981,10 @@ async function handle(req, env) {
     if (!row) return fail("Recording unavailable or expired.", 404);
     if (row.provider_type === "realtimekit" && row.provider_recording_id) {
       const details = await realtimeKit(env, "/recordings/" + encodeURIComponent(row.provider_recording_id), "GET");
-      if (!details.download_url) return fail("Recording is still being processed. Try again later.", 409);
-      const target = new URL(details.download_url);
+      const audio = url.searchParams.get("format") === "audio";
+      const downloadUrl = audio ? details.audio_download_url || details.download_audio_url : details.download_url;
+      if (!downloadUrl) return fail(audio ? "The separate mixed-audio file is still being processed. Try again shortly." : "The composite video is still being processed. Try again shortly.", 409);
+      const target = new URL(downloadUrl);
       if (target.protocol !== "https:") return fail("Recording download URL is invalid.", 502);
       return Response.redirect(target.toString(), 302);
     }
