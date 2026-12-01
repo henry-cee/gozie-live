@@ -315,7 +315,23 @@ async function handle(req:Request,env:Env):Promise<Response>{
     await env.DB.prepare("UPDATE contributors SET audio_muted=? WHERE session_id=?").bind(x.payload.muteAll?1:0,session.id).run();
     return json({accepted:true,applied:Boolean(x.payload.muteAll),message:x.payload.muteAll?"All participant microphones muted.":"Use the RealtimeKit host controls to unmute participants."},202);
    }
-   return json({accepted:true,applied:false,message:x.command==="select-source"?"Use RealtimeKit's spotlight/pin control in the host meeting to select the programme focus.": "Asset controls are stored; direct insertion into the programme mix is not connected yet."},202);
+   if(x.command==="set-audio-mix"&&typeof x.payload?.liveMuted==="boolean"){
+    await env.DB.prepare("UPDATE broadcast_sessions SET live_audio_muted=? WHERE id=? AND owner_id=?").bind(x.payload.liveMuted?1:0,session.id,user.id).run();
+    return json({accepted:true,applied:true,message:x.payload.liveMuted?"The live programme audio is muted for viewers.":"Live programme audio is enabled for viewers."});
+   }
+   if(x.command==="set-media-source"){
+    const assetId=typeof x.payload?.assetId==="string"?x.payload.assetId:null;
+    const videoMuted=typeof x.payload?.videoMuted==="boolean"?x.payload.videoMuted:false;
+    if(assetId){
+     const asset=await env.DB.prepare("SELECT id,asset_kind FROM media_assets WHERE id=? AND session_id=? AND owner_id=?").bind(assetId,session.id,user.id).first<{id:string;asset_kind:string}>();
+     if(!asset)return fail("Media item not found in this session.",404);
+     await env.DB.prepare("UPDATE broadcast_sessions SET on_air_asset_id=?,on_air_audio_muted=? WHERE id=? AND owner_id=?").bind(assetId,videoMuted?1:0,session.id,user.id).run();
+     return json({accepted:true,applied:true,message:"Media is now on the viewer screen. The live camera feed remains available when you take the media off screen."});
+    }
+    await env.DB.prepare("UPDATE broadcast_sessions SET on_air_asset_id=NULL,on_air_audio_muted=0 WHERE id=? AND owner_id=?").bind(session.id,user.id).run();
+    return json({accepted:true,applied:true,message:"Media removed from the viewer screen. Live programme restored."});
+   }
+   return json({accepted:true,applied:false,message:"Use the host camera controls to select the session-wide camera focus."},202);
   }
   if(action==="assets"&&method==="POST"){
    const form=await req.formData(),file=form.get("file");if(!(file instanceof File))return fail("Select a media file.");if(file.size>100*1024*1024)return fail("Maximum upload size is 100 MB.",413);
@@ -347,10 +363,21 @@ async function handle(req:Request,env:Env):Promise<Response>{
    const obj=await env.MEDIA_BUCKET.get(a.object_key);if(!obj?.body)return fail("Asset missing.",404);return new Response(obj.body,{headers:{"content-type":a.content_type,"cache-control":"private,no-store"}});
   }
  }
+ if(path==="/v1/public/assets/file"&&method==="GET"){
+  const s=await byCode(env,url.searchParams.get("code")||"","viewer"),aid=url.searchParams.get("id")||"";
+  const asset=await env.DB.prepare("SELECT object_key,content_type FROM media_assets WHERE id=? AND session_id=?").bind(aid,s.id).first<{object_key:string;content_type:string}>();
+  if(!asset)return fail("Media unavailable.",404);
+  const object=await env.MEDIA_BUCKET.get(asset.object_key);if(!object?.body)return fail("Media file not found.",404);
+  return new Response(object.body,{headers:{"content-type":asset.content_type,"cache-control":"private,no-store","x-content-type-options":"nosniff"}});
+ }
  if(path==="/v1/public/session"&&method==="GET"){
   const s=await byCode(env,url.searchParams.get("code")||"","viewer");
-  const recs=await env.DB.prepare("SELECT id,provider_type,status,expires_at,size_bytes FROM recordings WHERE session_id=? AND deleted_at IS NULL AND expires_at>? ORDER BY created_at DESC").bind(s.id,now()).all();
-  return json({session:{id:s.id,title:s.title,status:s.status,scheduled_at:s.scheduled_at,ended_at:s.ended_at},recordings:recs.results,programmeAvailable:Boolean(s.playback_url),playbackUrl:s.playback_url});
+  const [recs,onAir]=await Promise.all([
+   env.DB.prepare("SELECT id,provider_type,status,expires_at,size_bytes,CASE WHEN audio_object_key IS NULL THEN 0 ELSE 1 END AS audio_available FROM recordings WHERE session_id=? AND deleted_at IS NULL AND expires_at>? ORDER BY created_at DESC").bind(s.id,now()).all(),
+   s.on_air_asset_id?env.DB.prepare("SELECT id,asset_kind,content_type,file_name FROM media_assets WHERE id=? AND session_id=?").bind(s.on_air_asset_id,s.id).first<{id:string;asset_kind:string;content_type:string;file_name:string}>():Promise.resolve(null)
+  ]);
+  const onAirAsset=onAir?{...onAir,fileUrl:"/v1/public/assets/file?code="+encodeURIComponent(url.searchParams.get("code")||"")+"&id="+encodeURIComponent(onAir.id),audioMuted:Boolean(s.on_air_audio_muted)}:null;
+  return json({session:{id:s.id,title:s.title,status:s.status,scheduled_at:s.scheduled_at,ended_at:s.ended_at},recordings:recs.results,programmeAvailable:Boolean(s.playback_url),playbackUrl:s.playback_url,onAirAsset,liveAudioMuted:Boolean(s.live_audio_muted)});
  }
  if(path==="/v1/recordings/download"&&method==="GET"){
   const u=await auth(req,env),rid=url.searchParams.get("id")||"";
