@@ -19,6 +19,15 @@ type Detail={
 type Shares={contributorUrl:string;viewerUrl:string};
 type Health={database:string;r2:string;realtimeKit:string};
 
+function StudioOnAirMedia({asset,sessionId,audioMuted}:{asset:Asset;sessionId:string;audioMuted:boolean}){
+ const src="/v1/sessions/"+encodeURIComponent(sessionId)+"/assets/"+encodeURIComponent(asset.id)+"/file";
+ return <div className="programme-player on-air-media-player">
+  <div className="on-air-media-label"><Radio size={14}/> ADMIN PREVIEW · {asset.file_name}</div>
+  {asset.asset_kind==="image"?<img src={src} alt={asset.file_name}/>:asset.asset_kind==="video"?
+   <video key={asset.id} src={src} controls playsInline muted={audioMuted} aria-label={asset.file_name}/>: 
+   <audio key={asset.id} src={src} controls muted={audioMuted} aria-label={asset.file_name}/>}
+ </div>;
+}
 export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSignOut:()=>void}){
  const [sessions,setSessions]=useState<Session[]>([]);
  const [selectedId,setSelectedId]=useState("");
@@ -333,7 +342,7 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
         <button type="button" className="secondary-button" onClick={()=>void toggleMediaAudio()}><MicOff size={15}/>{detail.session.on_air_audio_muted?"Unmute media audio":"Mute media audio"}</button>}
        {detail.session.on_air_asset_id&&<button type="button" className="danger-button" onClick={()=>void putMediaOnScreen(null)}><Square size={14}/> Take media off screen</button>}
       </div>
-      {detail.playbackUrl?<HlsPlayer src={detail.playbackUrl} title={detail.session.title} muted={Boolean(detail.session.live_audio_muted)}/>:<div className="offline-preview"><Radio size={28}/><b>Programme has not started</b><small>Start the broadcast to create the audience stream.</small></div>}
+      {detail.session.on_air_asset_id&&detail.assets.find(asset=>asset.id===detail.session.on_air_asset_id)?<StudioOnAirMedia asset={detail.assets.find(asset=>asset.id===detail.session.on_air_asset_id)!} sessionId={selectedId} audioMuted={Boolean(detail.session.on_air_audio_muted)}/>:detail.playbackUrl?<HlsPlayer src={detail.playbackUrl} title={detail.session.title} muted={Boolean(detail.session.live_audio_muted)}/>:<div className="offline-preview"><Radio size={28}/><b>Programme has not started</b><small>Start the broadcast to create the audience stream.</small></div>}
      </div>
      <div className="section-heading recording-heading"><div><h3>Programme recording</h3><p>Start a composite recording of the RealtimeKit meeting. The retention period is seven days after the session ends.</p></div>
       {isLive&&!liveRecording?<button className="primary-button" onClick={()=>void startRecording()} disabled={recordingBusy}><Radio size={15}/> Start recording</button>:null}
