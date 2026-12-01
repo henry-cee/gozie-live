@@ -7,11 +7,11 @@ import HlsPlayer from "./HlsPlayer";
 
 type Session={
  id:string;title:string;status:string;scheduled_at:string|null;live_started_at?:string|null;ended_at?:string|null;
- playback_url?:string|null;
+ playback_url?:string|null;on_air_asset_id?:string|null;on_air_audio_muted?:number;live_audio_muted?:number;
 };
 type CameraRow={id:string;display_name:string;status:string;audio_muted:boolean;realtimekit_participant_id?:string|null};
 type Asset={id:string;asset_kind:string;content_type:string;file_name:string;created_at?:string};
-type Recording={id:string;provider_type:string;status:string;created_at:string;expires_at:string;size_bytes:number|null;deleted_at:string|null};
+type Recording={id:string;provider_type:string;status:string;created_at:string;expires_at:string;size_bytes:number|null;deleted_at:string|null;audio_available?:number|boolean};
 type Detail={
  session:Session;contributors:CameraRow[];assets:Asset[];recordings:Recording[];
  viewerCount:number;activeCameraSlots:number;mediaEngine:string;programmeAvailable:boolean;playbackUrl:string|null;
@@ -183,6 +183,47 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
    setMessage(result.message);await refreshDetail();
   }catch(reason){setError(reason instanceof Error?reason.message:"Could not mute participant microphones.");}
  }
+ async function putMediaOnScreen(assetId:string|null,videoMuted=false){
+  if(!selectedId)return;
+  try{
+   const result=await apiRequest<{applied:boolean;message:string}>("/v1/sessions/"+selectedId+"/production",{
+    method:"POST",body:JSON.stringify({command:"set-media-source",payload:{assetId,videoMuted}})
+   });
+   setMessage(result.message);await refreshDetail();
+  }catch(reason){setError(reason instanceof Error?reason.message:"Could not update the viewer screen.");}
+ }
+ async function toggleMediaAudio(){
+  if(!selectedId||!detail?.session.on_air_asset_id)return;
+  try{
+   const result=await apiRequest<{applied:boolean;message:string}>("/v1/sessions/"+selectedId+"/production",{
+    method:"POST",body:JSON.stringify({command:"set-media-source",payload:{assetId:detail.session.on_air_asset_id,videoMuted:!detail.session.on_air_audio_muted}})
+   });
+   setMessage(result.message);await refreshDetail();
+  }catch(reason){setError(reason instanceof Error?reason.message:"Could not change media audio.");}
+ }
+ async function toggleLiveAudio(){
+  if(!selectedId||!detail)return;
+  try{
+   const result=await apiRequest<{applied:boolean;message:string}>("/v1/sessions/"+selectedId+"/production",{
+    method:"POST",body:JSON.stringify({command:"set-audio-mix",payload:{liveMuted:!detail.session.live_audio_muted}})
+   });
+   setMessage(result.message);await refreshDetail();
+  }catch(reason){setError(reason instanceof Error?reason.message:"Could not change live programme audio.");}
+ }
+ async function deleteMedia(asset:Asset){
+  if(!selectedId||!window.confirm("Permanently delete "+asset.file_name+" from GOZIE LIVE R2?"))return;
+  try{
+   const result=await apiRequest<{message:string}>("/v1/sessions/"+selectedId+"/assets/"+asset.id,{method:"DELETE"});
+   setMessage(result.message);await refreshDetail();
+  }catch(reason){setError(reason instanceof Error?reason.message:"Could not delete this media file.");}
+ }
+ async function deleteRecording(recording:Recording){
+  if(!selectedId||!window.confirm("Permanently delete this programme recording and its mixed-audio file from GOZIE LIVE R2?"))return;
+  try{
+   const result=await apiRequest<{message:string}>("/v1/sessions/"+selectedId+"/recordings/"+recording.id,{method:"DELETE"});
+   setMessage(result.message);await refreshDetail();
+  }catch(reason){setError(reason instanceof Error?reason.message:"Could not delete this recording.");}
+ }
  async function signOut(){
   if(!window.confirm("Sign out of GOZIE LIVE?"))return;
   setDrawerOpen(false);
@@ -281,19 +322,25 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
       <div className="metric-card"><Video/><b>{activeCameraCount}</b><small>Camera participants</small></div>
      </div>
      <div className="section-heading"><div><h3>Camera and host control room</h3><p>RealtimeKit supports host spotlight/pin controls and paginated participant views.</p></div><span className="status-pill">{activeCameraCount} contributors admitted</span></div>
-     {isLive&&hostToken?<RealtimeKitRoom key={selectedId} authToken={hostToken} role="host" onLeave={()=>setHostToken("")} onJoined={()=>void startRecording(true)}/>:
+     {isLive&&hostToken?<RealtimeKitRoom key={selectedId} authToken={hostToken} role="host" cameraContributors={detail.contributors} onLeave={()=>setHostToken("")} onJoined={()=>void startRecording(true)}/>:
       isLive?<div className="empty-state compact"><Radio size={28}/><h3>Host controls connecting</h3><p>Use Rejoin host controls if this takes too long.</p><button className="secondary-button" onClick={()=>void apiRequest<{authToken:string}>("/v1/sessions/"+selectedId+"/owner-token",{method:"POST"}).then(r=>setHostToken(r.authToken)).catch(e=>setError(e.message))}>Rejoin host controls</button></div>:
       <div className="empty-state compact"><Camera size={28}/><h3>{detail.session.status==="ended"?"This broadcast has ended":"Start the broadcast to open the host room"}</h3><p>Once started, the host room will allow you to see admitted camera feeds, pin or spotlight participants and manage meeting permissions.</p></div>}
      <div className="programme-panel">
-      <div><span className="eyebrow">FINAL PROGRAMME</span><h3>Audience livestream</h3><p>{detail.playbackUrl?"One HLS programme URL is assigned to all viewers.":"The livestream URL is created when the broadcast starts."}</p></div>
-      {detail.playbackUrl?<HlsPlayer src={detail.playbackUrl} title={detail.session.title}/>:<div className="offline-preview"><Radio size={28}/><b>Programme has not started</b><small>Start the broadcast to create the audience stream.</small></div>}
+      <div><span className="eyebrow">FINAL PROGRAMME</span><h3>Audience livestream</h3><p>{detail.session.on_air_asset_id?"Uploaded media is currently shown to viewers.":"Viewers are watching the selected live camera feed."}</p></div>
+      <div className="programme-audio-controls">
+       <button type="button" className="secondary-button" onClick={()=>void toggleLiveAudio()} disabled={!detail.playbackUrl}><MicOff size={15}/>{detail.session.live_audio_muted?"Unmute live audio":"Mute live session"}</button>
+       {detail.session.on_air_asset_id&&detail.assets.some(a=>a.id===detail.session.on_air_asset_id&&a.asset_kind!=="image")&&
+        <button type="button" className="secondary-button" onClick={()=>void toggleMediaAudio()}><MicOff size={15}/>{detail.session.on_air_audio_muted?"Unmute media audio":"Mute media audio"}</button>}
+       {detail.session.on_air_asset_id&&<button type="button" className="danger-button" onClick={()=>void putMediaOnScreen(null)}><Square size={14}/> Take media off screen</button>}
+      </div>
+      {detail.playbackUrl?<HlsPlayer src={detail.playbackUrl} title={detail.session.title} muted={Boolean(detail.session.live_audio_muted)}/>:<div className="offline-preview"><Radio size={28}/><b>Programme has not started</b><small>Start the broadcast to create the audience stream.</small></div>}
      </div>
      <div className="section-heading recording-heading"><div><h3>Programme recording</h3><p>Start a composite recording of the RealtimeKit meeting. The retention period is seven days after the session ends.</p></div>
       {isLive&&!liveRecording?<button className="primary-button" onClick={()=>void startRecording()} disabled={recordingBusy}><Radio size={15}/> Start recording</button>:null}
       {isLive&&liveRecording?<button className="danger-button" onClick={()=>void stopRecording()} disabled={recordingBusy}><Square size={15}/> Stop recording</button>:null}
      </div>
      <div className="asset-list">
-      {detail.recordings.map(recording=><div className="asset-item recording-item" key={recording.id}><span>MP4</span><div><b>Composite programme recording</b><small>{recording.status} · expires {new Date(recording.expires_at).toLocaleDateString()}</small></div><div className="recording-downloads"><a className="secondary-button" href={"/v1/recordings/download?id="+encodeURIComponent(recording.id)}><Download size={14}/> Video</a><a className="secondary-button" href={"/v1/recordings/download?id="+encodeURIComponent(recording.id)+"&format=audio"}><Download size={14}/> Mixed audio</a></div></div>)}
+      {detail.recordings.map(recording=><div className="asset-item recording-item" key={recording.id}><span>MP4</span><div><b>Programme recording</b><small>{recording.status} · {recording.provider_type==="r2"?"Saved in your R2 bucket":"Copying from RealtimeKit to your R2 bucket"} · expires {new Date(recording.expires_at).toLocaleDateString()}</small></div><div className="recording-downloads"><a className="secondary-button" href={"/v1/recordings/download?id="+encodeURIComponent(recording.id)}><Download size={14}/> Video</a>{Boolean(recording.audio_available)&&<a className="secondary-button" href={"/v1/recordings/download?id="+encodeURIComponent(recording.id)+"&format=audio"}><Download size={14}/> Mixed audio</a>}<button type="button" className="danger-button" disabled={recording.provider_type!=="r2"} onClick={()=>void deleteRecording(recording)}><Square size={14}/> Delete</button></div></div>)}
       {!detail.recordings.length&&<p className="muted">No recordings have been created for this session.</p>}
      </div>
      <div className="section-heading"><div><h3>Contributor roster</h3><p>Individual microphone mute is available from the host controls and this roster.</p></div><button className="secondary-button" onClick={()=>void muteAll()} disabled={!isLive||!detail.contributors.length}><MicOff size={15}/> Mute all</button></div>
@@ -303,10 +350,17 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
      </div>
      <div className="section-heading"><div><h3>Media library</h3><p>Upload private images, videos and audio to Cloudflare R2.</p></div><label className="secondary-button upload-button"><Upload size={15}/> Add media<input type="file" accept="image/*,video/*,audio/*" hidden onChange={upload}/></label></div>
      <div className="asset-list">
-      {detail.assets.map(asset=><div className="asset-item" key={asset.id}><span>{asset.asset_kind.toUpperCase()}</span><div><b>{asset.file_name}</b><small>{asset.content_type}</small></div><span className="status-pill">Stored in R2</span></div>)}
+      {detail.assets.map(asset=>{
+       const isOnAir=detail.session.on_air_asset_id===asset.id;
+       return <div className="asset-item media-library-item" key={asset.id}><span>{asset.asset_kind.toUpperCase()}</span><div><b>{asset.file_name}</b><small>{asset.content_type}{isOnAir?" · ON SCREEN":""}</small></div><div className="media-item-actions">
+        <button type="button" className={isOnAir?"secondary-button":"primary-button"} onClick={()=>void putMediaOnScreen(isOnAir?null:asset.id,isOnAir?false:Boolean(detail.session.on_air_audio_muted))}>{isOnAir?"Take off screen":"Put on screen"}</button>
+        {isOnAir&&asset.asset_kind!=="image"&&<button type="button" className="secondary-button" onClick={()=>void toggleMediaAudio()}>{detail.session.on_air_audio_muted?"Unmute media":"Mute media"}</button>}
+        <button type="button" className="danger-button" onClick={()=>void deleteMedia(asset)}><Square size={13}/> Delete</button>
+       </div></div>;
+      })}
       {!detail.assets.length&&<p className="muted">No uploaded media yet.</p>}
      </div>
-     <div className="setup-note">GOZIE LIVE records the RealtimeKit meeting as a combined programme video and exports a separate stereo mixed-audio file. Images, videos and audio you upload remain in your private R2 media library; they are not automatically inserted into the live programme yet.</div>
+     <div className="setup-note">Uploaded media is served from private R2 to viewers while it is on screen. This switches the viewer page between the live HLS feed and the selected media; it is not yet composited into the RealtimeKit meeting recording. Completed RealtimeKit recordings are copied into your R2 bucket so you can permanently delete your own stored video and audio files.</div>
     </>}
    </section>
   </div>
