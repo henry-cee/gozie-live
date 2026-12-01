@@ -14,7 +14,7 @@ interface Env {
  APP_ORIGIN:string; APP_BASE_PATH:string;
 }
 type User={id:string;email:string;display_name:string;email_verified:number};
-type Session={id:string;owner_id:string;title:string;status:string;scheduled_at:string|null;live_started_at:string|null;ended_at:string|null;contributor_code_hash:string;viewer_code_hash:string;public_id:string;realtimekit_meeting_id?:string|null;realtimekit_livestream_id?:string|null;playback_url?:string|null;realtimekit_recording_id?:string|null;realtimekit_host_participant_id?:string|null};
+type Session={id:string;owner_id:string;title:string;status:string;scheduled_at:string|null;live_started_at:string|null;ended_at:string|null;contributor_code_hash:string;viewer_code_hash:string;public_id:string;realtimekit_meeting_id?:string|null;realtimekit_livestream_id?:string|null;playback_url?:string|null;realtimekit_recording_id?:string|null;realtimekit_host_participant_id?:string|null;on_air_asset_id?:string|null;on_air_audio_muted?:number;live_audio_muted?:number};
 const enc=new TextEncoder();
 const now=()=>new Date().toISOString();
 let appAssetsPromise: Promise<Record<string,string>> | null = null;
