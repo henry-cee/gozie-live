@@ -343,6 +343,7 @@ async function handle(req:Request,env:Env):Promise<Response>{
    const aid=action.split("/")[1];
    const asset=await env.DB.prepare("SELECT object_key FROM media_assets WHERE id=? AND session_id=? AND owner_id=?").bind(aid,session.id,user.id).first<{object_key:string}>();
    if(!asset)return fail("Media item not found.",404);
+   await env.DB.prepare("UPDATE broadcast_sessions SET on_air_asset_id=NULL,on_air_audio_muted=0 WHERE id=? AND on_air_asset_id=?").bind(session.id,aid).run();
    await env.MEDIA_BUCKET.delete(asset.object_key);
    await env.DB.prepare("DELETE FROM media_assets WHERE id=? AND session_id=? AND owner_id=?").bind(aid,session.id,user.id).run();
    return json({deleted:true,message:"Media file permanently deleted from GOZIE LIVE R2."});
@@ -413,7 +414,7 @@ async function handle(req:Request,env:Env):Promise<Response>{
   const key=audio?row.audio_object_key:row.object_key;
   if(!key)return fail(audio?"Mixed audio is not available yet.":"Recording file missing.",404);
   const obj=await env.MEDIA_BUCKET.get(key);if(!obj?.body)return fail("Recording file missing.",404);
-  return new Response(obj.body,{headers:{"content-type":"video/mp4","content-disposition":"attachment","cache-control":"private,no-store"}});
+  return new Response(obj.body,{headers:{"content-type":audio?"audio/aac":"video/mp4","content-disposition":"attachment","cache-control":"private,no-store"}});
  }
  return fail("Not found.",404);
 }
