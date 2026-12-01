@@ -188,3 +188,48 @@
  .studio-shell .metric-card{grid-template-columns:24px 1fr}
 }
 /* GOZIE_STUDIO_MOBILE_PATCH_20261128 */
+
+/* GOZIE LIVE sidebar navigation, session launcher and settings */
+.studio-sidebar .new-session-cta{
+ width:100%;display:flex;align-items:center;gap:13px;padding:13px 14px;margin:0 0 18px;
+ text-align:left;border:1px solid #358f8e;border-radius:13px;
+ background:linear-gradient(135deg,#123d42,#102a35);color:#eaffff;cursor:pointer;
+ box-shadow:0 10px 24px #0003;transition:transform .16s ease,border-color .16s ease,background .16s ease
+}
+.studio-sidebar .new-session-cta:hover{transform:translateY(-1px);border-color:#65e5df;background:linear-gradient(135deg,#174c50,#153746)}
+.new-session-plus{width:48px;height:48px;flex:none;display:grid;place-items:center;border-radius:14px;background:#36d6d1;color:#071719;box-shadow:0 0 22px #36d6d133}
+.new-session-cta b{display:block;font:700 14px 'Space Grotesk';letter-spacing:.1px}
+.new-session-cta small{display:block;margin-top:4px;color:#a7c5cb;font-size:10px;line-height:1.4}
+.new-session-form{margin:0 0 17px;padding:14px;border:1px solid #2c5960;border-radius:11px;background:#0a121b;animation:gozie-panel-in .16s ease-out}
+.new-session-form .panel-heading{margin:0 0 12px}
+.new-session-form .panel-heading h3{font-size:13px}
+.new-session-form .text-button{padding:4px 7px;font-size:10px}
+.sidebar-nav{display:grid;gap:7px;margin-top:17px;padding-top:13px;border-top:1px solid #263744}
+.sidebar-nav-button{width:100%;min-height:42px;display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid transparent;border-radius:9px;background:transparent;color:#b7c7d4;text-align:left;font:600 11px 'DM Sans';cursor:pointer}
+.sidebar-nav-button:hover,.sidebar-nav-button.active{background:#162632;border-color:#2d5360;color:#e8ffff}
+.sidebar-nav-button.active svg{color:#62e4dc}
+.sidebar-nav-button.signout-nav-button{color:#ffc3c9}
+.sidebar-nav-button.signout-nav-button:hover{background:#321d25;border-color:#6b3949}
+.settings-page{max-width:780px;margin:0 auto;padding:6px 0 20px}
+.settings-page h2{font:600 26px 'Space Grotesk';margin:8px 0 5px}
+.settings-intro{margin:0 0 20px;color:#91a2b5;font-size:11px;line-height:1.6}
+.settings-card{display:flex;flex-direction:column;gap:9px;margin:12px 0;padding:16px;border:1px solid #2a3d4c;border-radius:11px;background:#0a121b}
+.settings-card>b{font:600 14px 'Space Grotesk';color:#eaf3fa;overflow-wrap:anywhere}
+.settings-card>small{font-size:10px;line-height:1.6;color:#8499ad}
+.settings-status-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #1e2d3a;font-size:11px;color:#aebdcb}
+.settings-status-row:last-of-type{border-bottom:0}
+.settings-status-row b{font-size:10px;color:#8fe0d5;text-align:right}
+.settings-signout{margin-top:7px;min-height:42px}
+.recording-downloads{display:flex;flex-wrap:wrap;gap:7px}
+.recording-downloads .secondary-button{white-space:nowrap}
+@keyframes gozie-panel-in{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:700px){
+ .studio-sidebar .new-session-cta{padding:11px 12px;margin-bottom:14px}
+ .new-session-plus{width:45px;height:45px}
+ .sidebar-nav{grid-template-columns:1fr 1fr}
+ .recording-item{align-items:flex-start;flex-wrap:wrap}
+ .recording-item>div:not(.recording-downloads){flex:1}
+ .recording-downloads{width:100%;padding-left:47px}
+ .settings-page h2{font-size:23px}
+}
+
