@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useState} from "react";
-import {Camera,Copy,Download,LogOut,Mic,MicOff,Play,Plus,Radio,RefreshCw,Settings,Share2,Square,Upload,Users,Video} from "lucide-react";
+import {Camera,Copy,Download,LogOut,Menu,Mic,MicOff,Moon,Play,Plus,Radio,RefreshCw,Settings,Share2,Square,Sun,Upload,Users,Video} from "lucide-react";
 import {QRCodeSVG} from "qrcode.react";
 import {apiRequest} from "../lib/api";
 import RealtimeKitRoom from "./RealtimeKitRoom";
@@ -34,8 +34,25 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
  const [showShares,setShowShares]=useState(false);
  const [health,setHealth]=useState<Health|null>(null);
  const [showNewSession,setShowNewSession]=useState(false);
+ const [drawerOpen,setDrawerOpen]=useState(false);
+ const [theme,setTheme]=useState<"dark"|"light">(()=>{
+  try{return window.localStorage.getItem("gozie-live-theme")==="light"?"light":"dark";}catch{return "dark";}
+ });
+ const [accent,setAccent]=useState(()=>{
+  try{
+   const saved=window.localStorage.getItem("gozie-live-accent");
+   return saved&&/^#[0-9a-f]{6}$/i.test(saved)?saved:"#ff0033";
+  }catch{return "#ff0033";}
+ });
  const [activePanel,setActivePanel]=useState<"studio"|"settings">("studio");
  const [autoRecordingSessionId,setAutoRecordingSessionId]=useState("");
+
+ useEffect(()=>{
+  try{
+   window.localStorage.setItem("gozie-live-theme",theme);
+   window.localStorage.setItem("gozie-live-accent",accent);
+  }catch{/* Appearance remains active for this session if storage is unavailable. */}
+ },[theme,accent]);
 
  const refreshSessions=async()=>{
   const rows=await apiRequest<Session[]>("/v1/sessions");
@@ -87,7 +104,7 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
    const result=await apiRequest<{session:Session;contributorUrl:string;viewerUrl:string}>("/v1/sessions",{
     method:"POST",body:JSON.stringify({title,scheduledAt:schedule?new Date(schedule).toISOString():null})
    });
-   setTitle("");setSchedule("");setShowNewSession(false);setActivePanel("studio");setSessions(current=>[result.session,...current]);setSelectedId(result.session.id);
+   setTitle("");setSchedule("");setShowNewSession(false);setDrawerOpen(false);setActivePanel("studio");setSessions(current=>[result.session,...current]);setSelectedId(result.session.id);
    setShares({contributorUrl:result.contributorUrl,viewerUrl:result.viewerUrl});setShowShares(true);setMessage("Your session has been created.");
   }catch(reason){setError(reason instanceof Error?reason.message:"Could not create a session.");}
   finally{setBusy(false);}
@@ -168,6 +185,7 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
  }
  async function signOut(){
   if(!window.confirm("Sign out of GOZIE LIVE?"))return;
+  setDrawerOpen(false);
   try{await onSignOut();}catch(reason){setError(reason instanceof Error?reason.message:"Could not sign out.");}
  }
  async function upload(event:React.ChangeEvent<HTMLInputElement>){
@@ -179,15 +197,20 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
   finally{event.target.value="";}
  }
  const isLive=detail?.session.status==="live";
- return <main className="studio-shell">
-  <header className="topbar"><div className="brand-lockup"><div className="brand-mark"><Radio/></div><div><b>GOZIE LIVE</b><small>Cloudflare broadcast studio</small></div></div><div className="topbar-actions"><span className="user-email">{userEmail}</span></div></header>
+ return <main className="studio-shell" data-theme={theme} style={{"--gozie-accent":accent} as React.CSSProperties}>
+  <header className="topbar">
+   <button type="button" className="menu-toggle" aria-label={drawerOpen?"Close navigation":"Open navigation"} aria-expanded={drawerOpen} onClick={()=>setDrawerOpen(value=>!value)}><Menu size={21}/></button>
+   <div className="brand-lockup"><div className="brand-mark"><Radio/></div><div><b>GOZIE LIVE</b><small>Cloudflare broadcast studio</small></div></div>
+   <div className="topbar-actions"><span className="user-email">{userEmail}</span></div>
+  </header>
   <section className="studio-heading"><div><span className="eyebrow">CONTROL ROOM</span><h1>Broadcast studio</h1></div></section>
   {error&&<div className="inline-error">{error}</div>}{message&&<div className="inline-success">{message}</div>}
    {health&&health.realtimeKit!=="configured"&&<div className="setup-note" role="status">
     <b>Live broadcast setup is incomplete.</b> Host accounts and session scheduling work, but starting broadcasts, joining camera contributors and requesting recordings require the Cloudflare Worker secret <code>REALTIMEKIT_API_TOKEN</code>. Add a Cloudflare API token with the <b>Realtime Admin</b> permission to the <code>gozie-live</code> Worker secrets, then reload this page. Never put that token in the website or GitHub.
    </div>}
   <div className="studio-layout">
-   <aside className="studio-sidebar">
+   {drawerOpen&&<button type="button" className="sidebar-backdrop" aria-label="Close navigation" onClick={()=>setDrawerOpen(false)}/>}
+   <aside className={drawerOpen?"studio-sidebar open":"studio-sidebar"} aria-hidden={!drawerOpen}>
     <button type="button" className="new-session-cta" onClick={()=>{setActivePanel("studio");setShowNewSession(value=>!value);}}>
      <span className="new-session-plus"><Plus size={25}/></span>
      <span><b>New session</b><small>Start a fresh broadcast setup</small></span>
@@ -199,10 +222,10 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
      <button className="primary-button full-width" disabled={busy}>{busy?"Creating…":"Create session"}</button>
     </form>}
     <div className="panel-heading"><h3>Your sessions</h3><span>{sessions.length}</span></div>
-    <div className="session-list">{sessions.map(session=><button key={session.id} className={selectedId===session.id?"session-item selected":"session-item"} onClick={()=>{setSelectedId(session.id);setActivePanel("studio");setShowNewSession(false);}}><span className="session-status-dot"/><span><b>{session.title}</b><small>{session.status} · {new Date(session.scheduled_at||session.live_started_at||Date.now()).toLocaleString()}</small></span></button>)}</div>
+    <div className="session-list">{sessions.map(session=><button key={session.id} className={selectedId===session.id?"session-item selected":"session-item"} onClick={()=>{setSelectedId(session.id);setActivePanel("studio");setShowNewSession(false);setDrawerOpen(false);}}><span className="session-status-dot"/><span><b>{session.title}</b><small>{session.status} · {new Date(session.scheduled_at||session.live_started_at||Date.now()).toLocaleString()}</small></span></button>)}</div>
     <button className="secondary-button full-width" onClick={()=>void refreshSessions()}><RefreshCw size={15}/> Refresh sessions</button>
     <div className="sidebar-nav">
-     <button type="button" className={activePanel==="settings"?"sidebar-nav-button active":"sidebar-nav-button"} onClick={()=>{setActivePanel("settings");setShowNewSession(false);}}>
+     <button type="button" className={activePanel==="settings"?"sidebar-nav-button active":"sidebar-nav-button"} onClick={()=>{setActivePanel("settings");setShowNewSession(false);setDrawerOpen(false);}}>
       <Settings size={17}/> Settings
      </button>
      <button type="button" className="sidebar-nav-button signout-nav-button" onClick={()=>void signOut()}>
@@ -214,23 +237,30 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
     {activePanel==="settings"?<div className="settings-page">
      <span className="eyebrow">ACCOUNT & PLATFORM</span>
      <h2>Settings</h2>
-     <p className="settings-intro">Your GOZIE LIVE host account and connected Cloudflare services.</p>
+     <p className="settings-intro">Personalise the look and colours of GOZIE LIVE on this device.</p>
      <div className="settings-card">
       <span className="eyebrow">HOST ACCOUNT</span>
       <b>{userEmail}</b>
       <small>Your private host sign-in account.</small>
      </div>
-     <div className="settings-card">
-      <span className="eyebrow">CLOUDFLARE SERVICES</span>
-      <div className="settings-status-row"><span>D1 database</span><b>{health?.database||"Checking…"}</b></div>
-      <div className="settings-status-row"><span>R2 media storage</span><b>{health?.r2||"Checking…"}</b></div>
-      <div className="settings-status-row"><span>RealtimeKit configuration</span><b>{health?.realtimeKit||"Checking…"}</b></div>
-      <small>These indicators confirm service configuration and database connectivity. They do not replace a live camera, recording or playback test.</small>
-     </div>
-     <div className="settings-card">
-      <span className="eyebrow">RECORDING</span>
-      <b>Automatic programme recording</b>
-      <small>When the host joins the RealtimeKit room, GOZIE LIVE requests one composite video recording with a separate stereo mixed-audio export. The resulting files can be downloaded from the selected session.</small>
+     <div className="settings-card appearance-card">
+      <span className="eyebrow">APPEARANCE</span>
+      <div className="appearance-control">
+       <div className="appearance-copy"><b>Theme</b><small>Choose the light or dark appearance for this device.</small></div>
+       <div className="theme-options" role="group" aria-label="Theme">
+        <button type="button" className={theme==="light"?"appearance-option active":"appearance-option"} aria-pressed={theme==="light"} onClick={()=>setTheme("light")}><Sun size={17}/> Light</button>
+        <button type="button" className={theme==="dark"?"appearance-option active":"appearance-option"} aria-pressed={theme==="dark"} onClick={()=>setTheme("dark")}><Moon size={17}/> Dark</button>
+       </div>
+      </div>
+      <div className="appearance-control accent-control">
+       <div className="appearance-copy"><b>Accent colour</b><small>Choose the highlight colour used by buttons and active controls.</small></div>
+       <div className="accent-options" role="group" aria-label="Accent colour">
+        {[{name:"YouTube red",value:"#ff0033"},{name:"Google blue",value:"#1a73e8"},{name:"Green",value:"#188038"},{name:"Orange",value:"#d93025"}].map(option=>
+         <button key={option.value} type="button" className={accent===option.value?"accent-swatch active":"accent-swatch"} style={{backgroundColor:option.value}} aria-label={option.name} aria-pressed={accent===option.value} title={option.name} onClick={()=>setAccent(option.value)}/>
+        )}
+        <label className="custom-accent"><span>Custom</span><input type="color" value={accent} aria-label="Custom accent colour" onChange={event=>setAccent(event.target.value)}/></label>
+       </div>
+      </div>
      </div>
     </div>:!detail?<div className="empty-state"><Radio size={34}/><h2>Select or create a session</h2><p>Your control room will appear here.</p></div>:<>
      <div className="session-overview"><div><span className="eyebrow">SELECTED SESSION</span><h2>{detail.session.title}</h2><p>Session status: <b>{detail.session.status}</b></p></div>
