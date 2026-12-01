@@ -408,7 +408,7 @@ async function handle(req:Request,env:Env):Promise<Response>{
    const object=await env.MEDIA_BUCKET.get(row.object_key);if(!object?.body)return fail("The saved recording was not found in R2.",404);
    return new Response(object.body,{headers:{"content-type":"video/mp4","content-length":String(size),"accept-ranges":"bytes","content-disposition":"inline","cache-control":"private,no-store"}});
   }
-  const match=/^bytes=(\\d*)-(\\d*)$/.exec(range.trim());
+  const match=/^bytes=(\d*)-(\d*)$/.exec(range.trim());
   if(!match)return new Response(null,{status:416,headers:{"content-range":"bytes */"+size,"accept-ranges":"bytes"}});
   let start:number,end:number;
   if(match[1]===""){
