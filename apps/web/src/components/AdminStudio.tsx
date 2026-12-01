@@ -181,7 +181,7 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
  const isLive=detail?.session.status==="live";
  return <main className="studio-shell">
   <header className="topbar"><div className="brand-lockup"><div className="brand-mark"><Radio/></div><div><b>GOZIE LIVE</b><small>Cloudflare broadcast studio</small></div></div><div className="topbar-actions"><span className="user-email">{userEmail}</span></div></header>
-  <section className="studio-heading"><div><span className="eyebrow">CONTROL ROOM</span><h1>Broadcast studio</h1><p>Create sessions, invite contributors and manage your live programme.</p></div><span className="status-pill"><span className="feed-live-dot"/> Cloudflare platform</span></section>
+  <section className="studio-heading"><div><span className="eyebrow">CONTROL ROOM</span><h1>Broadcast studio</h1></div></section>
   {error&&<div className="inline-error">{error}</div>}{message&&<div className="inline-success">{message}</div>}
    {health&&health.realtimeKit!=="configured"&&<div className="setup-note" role="status">
     <b>Live broadcast setup is incomplete.</b> Host accounts and session scheduling work, but starting broadcasts, joining camera contributors and requesting recordings require the Cloudflare Worker secret <code>REALTIMEKIT_API_TOKEN</code>. Add a Cloudflare API token with the <b>Realtime Admin</b> permission to the <code>gozie-live</code> Worker secrets, then reload this page. Never put that token in the website or GitHub.
@@ -232,7 +232,6 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
       <b>Automatic programme recording</b>
       <small>When the host joins the RealtimeKit room, GOZIE LIVE requests one composite video recording with a separate stereo mixed-audio export. The resulting files can be downloaded from the selected session.</small>
      </div>
-     <button type="button" className="danger-button settings-signout" onClick={()=>void signOut()}><LogOut size={16}/> Sign out</button>
     </div>:!detail?<div className="empty-state"><Radio size={34}/><h2>Select or create a session</h2><p>Your control room will appear here.</p></div>:<>
      <div className="session-overview"><div><span className="eyebrow">SELECTED SESSION</span><h2>{detail.session.title}</h2><p>Session status: <b>{detail.session.status}</b></p></div>
       <div className="overview-actions">
