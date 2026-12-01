@@ -17,10 +17,10 @@ function OnAirMedia({asset}:{asset:OnAirAsset}){
  </div>;
 }
 export default function Viewer({code}:{code:string}){
- const replayRecording=data?.session.status==="ended"?data.recordings.find(r=>r.provider_type==="r2"&&String(r.status).toUpperCase()==="READY"):undefined;
  const [data,setData]=useState<PublicSession|null>(null);
  const [error,setError]=useState("");
  const [busy,setBusy]=useState(true);
+ const replayRecording=data?.session.status==="ended"?data.recordings.find(r=>r.provider_type==="r2"&&String(r.status).toUpperCase()==="READY"):undefined;
 
  useEffect(()=>{
   let active=true;
@@ -52,7 +52,7 @@ export default function Viewer({code}:{code:string}){
   <section className="viewer-content">
    {busy?<div className="empty-state"><Radio/><h2>Connecting to broadcast…</h2></div>:error?<div className="inline-error">{error}</div>:data?<>
     <div className="viewer-title"><span className="eyebrow">PUBLIC BROADCAST</span><h1>{data.session.title}</h1><p>{data.session.status==="live"?"The host is broadcasting now.":data.session.status==="ended"?"This broadcast has ended. Available recordings remain accessible until their expiry date.":"The host has not started this broadcast yet."}</p></div>
-    {data.session.status==="ended"&&data.session.status==="ended"&&replayRecording?
+    {data.session.status==="ended"&&replayRecording?
      <div className="programme-player recorded-session-player"><div className="on-air-media-label"><Radio size={14}/> FULL SESSION REPLAY · FROM THE BEGINNING</div>
       <video controls playsInline preload="metadata" src={"/v1/public/recordings/play?code="+encodeURIComponent(code)+"&id="+encodeURIComponent(replayRecording.id)} aria-label={data.session.title+" full-session replay"}/>
       <small>Use the timeline to seek through the saved broadcast.</small>
