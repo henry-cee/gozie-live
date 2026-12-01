@@ -419,3 +419,15 @@
 @media(prefers-reduced-motion:reduce){
  .studio-sidebar{transition:none}
 }
+
+
+/* Camera switching controls for host and contributor RealtimeKit rooms */
+.rtk-room-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.rtk-room-actions .camera-switch-button{min-height:38px;white-space:nowrap}
+.camera-switch-message{margin:8px 12px;font-size:11px;line-height:1.5}
+.rtk-room-header{flex-wrap:wrap}
+@media(max-width:560px){
+ .rtk-room-header{align-items:stretch;flex-direction:column}
+ .rtk-room-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}
+ .rtk-room-actions button{min-width:0;padding-inline:9px;font-size:10px}
+}
