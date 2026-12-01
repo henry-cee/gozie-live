@@ -355,6 +355,8 @@ export default {
    const res=await handle(req,env);
    if(res.status!==404||p.startsWith("/v1/")||p==="/health")return res;
    const assetUrl=new URL(req.url);
+   // Keep old root-level Vite asset URLs working for browsers holding a cached HTML shell.
+   if(assetUrl.pathname.startsWith("/assets/"))return serveAppAsset(assetUrl.pathname);
    if(assetUrl.pathname==="/gozie-live/"||assetUrl.pathname.startsWith("/gozie-live/")){
     assetUrl.pathname=assetUrl.pathname.slice("/gozie-live".length)||"/";
    }else if(assetUrl.pathname!=="/"){
