@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useState} from "react";
-import {Camera,Copy,Download,LogOut,Mic,MicOff,Play,Radio,RefreshCw,Share2,Square,Upload,Users,Video} from "lucide-react";
+import {Camera,Copy,Download,LogOut,Mic,MicOff,Play,Plus,Radio,RefreshCw,Settings,Share2,Square,Upload,Users,Video} from "lucide-react";
 import {QRCodeSVG} from "qrcode.react";
 import {apiRequest} from "../lib/api";
 import RealtimeKitRoom from "./RealtimeKitRoom";
@@ -33,6 +33,9 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
  const [message,setMessage]=useState("");
  const [showShares,setShowShares]=useState(false);
  const [health,setHealth]=useState<Health|null>(null);
+ const [showNewSession,setShowNewSession]=useState(false);
+ const [activePanel,setActivePanel]=useState<"studio"|"settings">("studio");
+ const [autoRecordingSessionId,setAutoRecordingSessionId]=useState("");
 
  const refreshSessions=async()=>{
   const rows=await apiRequest<Session[]>("/v1/sessions");
@@ -51,7 +54,8 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
   return()=>{active=false;};
  },[]);
  useEffect(()=>{
-  setDetail(null);setShares(null);setShowShares(false);setHostToken("");
+  setDetail(null);setShares(null);setShowShares(false);setHostToken("");setAutoRecordingSessionId("");
+  setActivePanel("studio");
   if(!selectedId)return;
   let active=true;
   const load=async()=>{
@@ -83,7 +87,7 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
    const result=await apiRequest<{session:Session;contributorUrl:string;viewerUrl:string}>("/v1/sessions",{
     method:"POST",body:JSON.stringify({title,scheduledAt:schedule?new Date(schedule).toISOString():null})
    });
-   setTitle("");setSchedule("");setSessions(current=>[result.session,...current]);setSelectedId(result.session.id);
+   setTitle("");setSchedule("");setShowNewSession(false);setActivePanel("studio");setSessions(current=>[result.session,...current]);setSelectedId(result.session.id);
    setShares({contributorUrl:result.contributorUrl,viewerUrl:result.viewerUrl});setShowShares(true);setMessage("Your session has been created.");
   }catch(reason){setError(reason instanceof Error?reason.message:"Could not create a session.");}
   finally{setBusy(false);}
@@ -117,15 +121,23 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
   }catch(reason){setError(reason instanceof Error?reason.message:"Could not end the broadcast.");}
   finally{setBusy(false);}
  }
- async function startRecording(){
-  if(!selectedId)return;
+ async function startRecording(automatic=false){
+  if(!selectedId||recordingBusy)return;
+  if(automatic){
+   if(autoRecordingSessionId===selectedId||liveRecording)return;
+   setAutoRecordingSessionId(selectedId);
+  }
   setRecordingBusy(true);setError("");
   try{
-   const result=await apiRequest<{recordingId:string;status:string}>("/v1/sessions/"+selectedId+"/recording/start",{method:"POST"});
-   setMessage("Composite recording requested ("+result.status+").");
+   const result=await apiRequest<{recordingId:string;status:string;alreadyRecording?:boolean}>("/v1/sessions/"+selectedId+"/recording/start",{method:"POST"});
+   setMessage(automatic
+    ? "Automatic composite recording is "+result.status.toLowerCase()+". Stereo mixed audio export is enabled."
+    : "Composite recording requested ("+result.status+"). Stereo mixed audio export is enabled.");
    await refreshDetail();
-  }catch(reason){setError(reason instanceof Error?reason.message:"Could not start recording.");}
-  finally{setRecordingBusy(false);}
+  }catch(reason){
+   if(automatic)setAutoRecordingSessionId("");
+   setError(reason instanceof Error?reason.message:"Could not start recording.");
+  }finally{setRecordingBusy(false);}
  }
  async function stopRecording(){
   if(!selectedId)return;
@@ -154,6 +166,10 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
    setMessage(result.message);await refreshDetail();
   }catch(reason){setError(reason instanceof Error?reason.message:"Could not mute participant microphones.");}
  }
+ async function signOut(){
+  if(!window.confirm("Sign out of GOZIE LIVE?"))return;
+  try{await onSignOut();}catch(reason){setError(reason instanceof Error?reason.message:"Could not sign out.");}
+ }
  async function upload(event:React.ChangeEvent<HTMLInputElement>){
   const file=event.target.files?.[0];if(!file||!selectedId)return;
   const form=new FormData();form.append("file",file);
@@ -164,7 +180,7 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
  }
  const isLive=detail?.session.status==="live";
  return <main className="studio-shell">
-  <header className="topbar"><div className="brand-lockup"><div className="brand-mark"><Radio/></div><div><b>GOZIE LIVE</b><small>Cloudflare broadcast studio</small></div></div><div className="topbar-actions"><span className="user-email">{userEmail}</span><button className="icon-button" onClick={onSignOut} title="Sign out"><LogOut size={18}/></button></div></header>
+  <header className="topbar"><div className="brand-lockup"><div className="brand-mark"><Radio/></div><div><b>GOZIE LIVE</b><small>Cloudflare broadcast studio</small></div></div><div className="topbar-actions"><span className="user-email">{userEmail}</span></div></header>
   <section className="studio-heading"><div><span className="eyebrow">CONTROL ROOM</span><h1>Broadcast studio</h1><p>Create sessions, invite contributors and manage your live programme.</p></div><span className="status-pill"><span className="feed-live-dot"/> Cloudflare platform</span></section>
   {error&&<div className="inline-error">{error}</div>}{message&&<div className="inline-success">{message}</div>}
    {health&&health.realtimeKit!=="configured"&&<div className="setup-note" role="status">
@@ -172,17 +188,52 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
    </div>}
   <div className="studio-layout">
    <aside className="studio-sidebar">
-    <div className="panel-heading"><h3>Your sessions</h3><span>{sessions.length}</span></div>
-    <form className="create-session-form" onSubmit={createSession}>
+    <button type="button" className="new-session-cta" onClick={()=>{setActivePanel("studio");setShowNewSession(value=>!value);}}>
+     <span className="new-session-plus"><Plus size={25}/></span>
+     <span><b>New session</b><small>Start a fresh broadcast setup</small></span>
+    </button>
+    {showNewSession&&<form className="create-session-form new-session-form" onSubmit={createSession}>
+     <div className="panel-heading"><h3>Start a new session</h3><button type="button" className="text-button" onClick={()=>setShowNewSession(false)}>Close</button></div>
      <label>Session title<input required maxLength={120} value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Sunday Live Service"/></label>
      <label>Schedule (optional)<input type="datetime-local" value={schedule} onChange={e=>setSchedule(e.target.value)}/></label>
-     <button className="primary-button full-width" disabled={busy}>{busy?"Working…":"Create session"}</button>
-    </form>
-    <div className="session-list">{sessions.map(session=><button key={session.id} className={selectedId===session.id?"session-item selected":"session-item"} onClick={()=>setSelectedId(session.id)}><span className="session-status-dot"/><span><b>{session.title}</b><small>{session.status} · {new Date(session.scheduled_at||session.live_started_at||Date.now()).toLocaleString()}</small></span></button>)}</div>
+     <button className="primary-button full-width" disabled={busy}>{busy?"Creating…":"Create session"}</button>
+    </form>}
+    <div className="panel-heading"><h3>Your sessions</h3><span>{sessions.length}</span></div>
+    <div className="session-list">{sessions.map(session=><button key={session.id} className={selectedId===session.id?"session-item selected":"session-item"} onClick={()=>{setSelectedId(session.id);setActivePanel("studio");setShowNewSession(false);}}><span className="session-status-dot"/><span><b>{session.title}</b><small>{session.status} · {new Date(session.scheduled_at||session.live_started_at||Date.now()).toLocaleString()}</small></span></button>)}</div>
     <button className="secondary-button full-width" onClick={()=>void refreshSessions()}><RefreshCw size={15}/> Refresh sessions</button>
+    <div className="sidebar-nav">
+     <button type="button" className={activePanel==="settings"?"sidebar-nav-button active":"sidebar-nav-button"} onClick={()=>{setActivePanel("settings");setShowNewSession(false);}}>
+      <Settings size={17}/> Settings
+     </button>
+     <button type="button" className="sidebar-nav-button signout-nav-button" onClick={()=>void signOut()}>
+      <LogOut size={17}/> Sign out
+     </button>
+    </div>
    </aside>
    <section className="studio-main">
-    {!detail?<div className="empty-state"><Radio size={34}/><h2>Select or create a session</h2><p>Your control room will appear here.</p></div>:<>
+    {activePanel==="settings"?<div className="settings-page">
+     <span className="eyebrow">ACCOUNT & PLATFORM</span>
+     <h2>Settings</h2>
+     <p className="settings-intro">Your GOZIE LIVE host account and connected Cloudflare services.</p>
+     <div className="settings-card">
+      <span className="eyebrow">HOST ACCOUNT</span>
+      <b>{userEmail}</b>
+      <small>Your private host sign-in account.</small>
+     </div>
+     <div className="settings-card">
+      <span className="eyebrow">CLOUDFLARE SERVICES</span>
+      <div className="settings-status-row"><span>D1 database</span><b>{health?.database||"Checking…"}</b></div>
+      <div className="settings-status-row"><span>R2 media storage</span><b>{health?.r2||"Checking…"}</b></div>
+      <div className="settings-status-row"><span>RealtimeKit configuration</span><b>{health?.realtimeKit||"Checking…"}</b></div>
+      <small>These indicators confirm service configuration and database connectivity. They do not replace a live camera, recording or playback test.</small>
+     </div>
+     <div className="settings-card">
+      <span className="eyebrow">RECORDING</span>
+      <b>Automatic programme recording</b>
+      <small>When the host joins the RealtimeKit room, GOZIE LIVE requests one composite video recording with a separate stereo mixed-audio export. The resulting files can be downloaded from the selected session.</small>
+     </div>
+     <button type="button" className="danger-button settings-signout" onClick={()=>void signOut()}><LogOut size={16}/> Sign out</button>
+    </div>:!detail?<div className="empty-state"><Radio size={34}/><h2>Select or create a session</h2><p>Your control room will appear here.</p></div>:<>
      <div className="session-overview"><div><span className="eyebrow">SELECTED SESSION</span><h2>{detail.session.title}</h2><p>Session status: <b>{detail.session.status}</b></p></div>
       <div className="overview-actions">
        <button className="secondary-button" onClick={()=>void getLinks()}><Share2 size={16}/> Share links</button>
@@ -201,7 +252,7 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
       <div className="metric-card"><Video/><b>{activeCameraCount}</b><small>Camera participants</small></div>
      </div>
      <div className="section-heading"><div><h3>Camera and host control room</h3><p>RealtimeKit supports host spotlight/pin controls and paginated participant views.</p></div><span className="status-pill">{activeCameraCount} contributors admitted</span></div>
-     {isLive&&hostToken?<RealtimeKitRoom key={selectedId} authToken={hostToken} role="host" onLeave={()=>setHostToken("")}/>:
+     {isLive&&hostToken?<RealtimeKitRoom key={selectedId} authToken={hostToken} role="host" onLeave={()=>setHostToken("")} onJoined={()=>void startRecording(true)}/>:
       isLive?<div className="empty-state compact"><Radio size={28}/><h3>Host controls connecting</h3><p>Use Rejoin host controls if this takes too long.</p><button className="secondary-button" onClick={()=>void apiRequest<{authToken:string}>("/v1/sessions/"+selectedId+"/owner-token",{method:"POST"}).then(r=>setHostToken(r.authToken)).catch(e=>setError(e.message))}>Rejoin host controls</button></div>:
       <div className="empty-state compact"><Camera size={28}/><h3>{detail.session.status==="ended"?"This broadcast has ended":"Start the broadcast to open the host room"}</h3><p>Once started, the host room will allow you to see admitted camera feeds, pin or spotlight participants and manage meeting permissions.</p></div>}
      <div className="programme-panel">
@@ -213,7 +264,7 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
       {isLive&&liveRecording?<button className="danger-button" onClick={()=>void stopRecording()} disabled={recordingBusy}><Square size={15}/> Stop recording</button>:null}
      </div>
      <div className="asset-list">
-      {detail.recordings.map(recording=><div className="asset-item" key={recording.id}><span>MP4</span><div><b>Composite programme recording</b><small>{recording.status} · expires {new Date(recording.expires_at).toLocaleDateString()}</small></div><a className="secondary-button" href={"/v1/recordings/download?id="+encodeURIComponent(recording.id)}><Download size={14}/> Download</a></div>)}
+      {detail.recordings.map(recording=><div className="asset-item recording-item" key={recording.id}><span>MP4</span><div><b>Composite programme recording</b><small>{recording.status} · expires {new Date(recording.expires_at).toLocaleDateString()}</small></div><div className="recording-downloads"><a className="secondary-button" href={"/v1/recordings/download?id="+encodeURIComponent(recording.id)}><Download size={14}/> Video</a><a className="secondary-button" href={"/v1/recordings/download?id="+encodeURIComponent(recording.id)+"&format=audio"}><Download size={14}/> Mixed audio</a></div></div>)}
       {!detail.recordings.length&&<p className="muted">No recordings have been created for this session.</p>}
      </div>
      <div className="section-heading"><div><h3>Contributor roster</h3><p>Individual microphone mute is available from the host controls and this roster.</p></div><button className="secondary-button" onClick={()=>void muteAll()} disabled={!isLive||!detail.contributors.length}><MicOff size={15}/> Mute all</button></div>
@@ -226,7 +277,7 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
       {detail.assets.map(asset=><div className="asset-item" key={asset.id}><span>{asset.asset_kind.toUpperCase()}</span><div><b>{asset.file_name}</b><small>{asset.content_type}</small></div><span className="status-pill">Stored in R2</span></div>)}
       {!detail.assets.length&&<p className="muted">No uploaded media yet.</p>}
      </div>
-     <div className="setup-note">Media uploads are stored in R2, but automatic picture replacement and imported audio mixing have not been connected to the live programme yet. The RealtimeKit host controls can spotlight/pin camera participants; a custom scene compositor and independent audio mixer remain future work.</div>
+     <div className="setup-note">GOZIE LIVE records the RealtimeKit meeting as a combined programme video and exports a separate stereo mixed-audio file. Images, videos and audio you upload remain in your private R2 media library; they are not automatically inserted into the live programme yet.</div>
     </>}
    </section>
   </div>
