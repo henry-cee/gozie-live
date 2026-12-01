@@ -51,8 +51,13 @@ export default function Viewer({code}:{code:string}){
   <section className="viewer-content">
    {busy?<div className="empty-state"><Radio/><h2>Connecting to broadcast…</h2></div>:error?<div className="inline-error">{error}</div>:data?<>
     <div className="viewer-title"><span className="eyebrow">PUBLIC BROADCAST</span><h1>{data.session.title}</h1><p>{data.session.status==="live"?"The host is broadcasting now.":data.session.status==="ended"?"This broadcast has ended. Available recordings remain accessible until their expiry date.":"The host has not started this broadcast yet."}</p></div>
-    {data.onAirAsset?<OnAirMedia asset={data.onAirAsset}/>:data.programmeAvailable&&data.playbackUrl?<HlsPlayer src={data.playbackUrl} title={data.session.title} muted={data.liveAudioMuted}/> :
-     <div className="programme-player"><div className="player-offline"><Radio size={38}/><b>{data.session.status==="ended"?"Broadcast ended":"Programme not live yet"}</b><span>{data.session.status==="ended"?"Check the recording list below for the saved programme.":"The final programme will appear here when the host starts the broadcast."}</span></div></div>}
+    {data.session.status==="ended"&&data.recordings.some(r=>r.provider_type==="r2"&&String(r.status).toUpperCase()==="READY")?
+     <div className="programme-player recorded-session-player"><div className="on-air-media-label"><Radio size={14}/> FULL SESSION REPLAY · FROM THE BEGINNING</div>
+      <video controls playsInline preload="metadata" src={"/v1/public/recordings/play?code="+encodeURIComponent(code)+"&id="+encodeURIComponent(data.recordings.find(r=>r.provider_type==="r2"&&String(r.status).toUpperCase()==="READY")!.id)} aria-label={data.session.title+" full-session replay"}/>
+      <small>Use the timeline to seek through the saved broadcast.</small>
+     </div>:
+     data.onAirAsset?<OnAirMedia asset={data.onAirAsset}/>:data.programmeAvailable&&data.playbackUrl?<HlsPlayer src={data.playbackUrl} title={data.session.title} muted={data.liveAudioMuted}/> :
+     <div className="programme-player"><div className="player-offline"><Radio size={38}/><b>{data.session.status==="ended"?"Broadcast ended":"Programme not live yet"}</b><span>{data.session.status==="ended"?"The saved full-session replay is still being prepared.":"The final programme will appear here when the host starts the broadcast."}</span></div></div>}
     <div className="viewer-status-row"><Users size={16}/><span>Viewer-only access · this link cannot publish cameras or access the host studio.</span></div>
     {data.recordings.length>0&&<section className="recordings-public"><h2><Video size={17}/> Available recordings</h2>
      {data.recordings.map(recording=><div className="public-recording" key={recording.id}><div><b>Programme recording</b><small>{recording.status} · available until {new Date(recording.expires_at).toLocaleString()}</small></div>
