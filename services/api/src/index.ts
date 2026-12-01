@@ -7,7 +7,7 @@ interface D1Stmt {
  run(): Promise<unknown>;
 }
 interface D1 { prepare(sql:string):D1Stmt; batch(stmts:D1Stmt[]):Promise<unknown[]>; }
-interface Bucket { put(key:string,value:ReadableStream|ArrayBuffer|string,opts?:unknown):Promise<unknown>; get(key:string):Promise<{body:ReadableStream|null}|null>; delete(key:string):Promise<void>; }
+interface Bucket { put(key:string,value:ReadableStream|ArrayBuffer|string,opts?:unknown):Promise<unknown>; get(key:string,opts?:{range?:{offset:number;length:number}}):Promise<{body:ReadableStream|null}|null>; head(key:string):Promise<{size:number}|null>; delete(key:string):Promise<void>; }
 interface Env {
  DB:D1; MEDIA_BUCKET:Bucket; SESSION_ROOMS:{idFromName(name:string):unknown;get(id:unknown):{fetch(req:Request):Promise<Response>}};
  REALTIMEKIT_ACCOUNT_ID:string; REALTIMEKIT_APP_ID:string; REALTIMEKIT_API_TOKEN:string;
@@ -397,6 +397,31 @@ async function handle(req:Request,env:Env):Promise<Response>{
   if(!key)return fail(audio?"Mixed audio is not available yet.":"Recording file missing.",404);
   const obj=await env.MEDIA_BUCKET.get(key);if(!obj?.body)return fail("Recording file missing.",404);
   return new Response(obj.body,{headers:{"content-type":audio?"audio/aac":"video/mp4","content-disposition":"attachment","cache-control":"private,no-store"}});
+ }
+ if(path==="/v1/public/recordings/play"&&method==="GET"){
+  const session=await byCode(env,url.searchParams.get("code")||"","viewer"),rid=url.searchParams.get("id")||"";
+  const row=await env.DB.prepare("SELECT object_key,provider_type,status FROM recordings WHERE id=? AND session_id=? AND deleted_at IS NULL AND expires_at>?").bind(rid,session.id,now()).first<{object_key:string;provider_type:string;status:string}>();
+  if(!row||row.provider_type!=="r2"||!row.object_key||String(row.status).toUpperCase()!=="READY")return fail("The full-session replay is still being prepared.",409);
+  const meta=await env.MEDIA_BUCKET.head(row.object_key);if(!meta)return fail("The saved recording was not found in R2.",404);
+  const size=meta.size,range=req.headers.get("range");
+  if(!range){
+   const object=await env.MEDIA_BUCKET.get(row.object_key);if(!object?.body)return fail("The saved recording was not found in R2.",404);
+   return new Response(object.body,{headers:{"content-type":"video/mp4","content-length":String(size),"accept-ranges":"bytes","content-disposition":"inline","cache-control":"private,no-store"}});
+  }
+  const match=/^bytes=(\\d*)-(\\d*)$/.exec(range.trim());
+  if(!match)return new Response(null,{status:416,headers:{"content-range":"bytes */"+size,"accept-ranges":"bytes"}});
+  let start:number,end:number;
+  if(match[1]===""){
+   const suffix=Number(match[2]);if(!Number.isFinite(suffix)||suffix<=0)return new Response(null,{status:416,headers:{"content-range":"bytes */"+size}});
+   start=Math.max(0,size-suffix);end=size-1;
+  }else{
+   start=Number(match[1]);end=match[2]?Number(match[2]):size-1;
+  }
+  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||start>=size||end<start)return new Response(null,{status:416,headers:{"content-range":"bytes */"+size,"accept-ranges":"bytes"}});
+  end=Math.min(end,size-1);
+  const object=await env.MEDIA_BUCKET.get(row.object_key,{range:{offset:start,length:end-start+1}});
+  if(!object?.body)return fail("The saved recording could not be read from R2.",404);
+  return new Response(object.body,{status:206,headers:{"content-type":"video/mp4","content-length":String(end-start+1),"content-range":"bytes "+start+"-"+end+"/"+size,"accept-ranges":"bytes","content-disposition":"inline","cache-control":"private,no-store"}});
  }
  if(path==="/v1/public/recordings/download"&&method==="GET"){
   const session=await byCode(env,url.searchParams.get("code")||"","viewer"),rid=url.searchParams.get("id")||"";
