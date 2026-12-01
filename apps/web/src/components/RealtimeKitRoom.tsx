@@ -1,4 +1,4 @@
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {Radio,LogOut} from "lucide-react";
 import {useRealtimeKitClient,RealtimeKitProvider,useRealtimeKitMeeting} from "@cloudflare/realtimekit-react";
 import {RtkMeeting} from "@cloudflare/realtimekit-react-ui";
@@ -8,8 +8,10 @@ function MeetingSurface(){
  const {meeting}=useRealtimeKitMeeting();
  return <RtkMeeting mode="fill" meeting={meeting} showSetupScreen={true}/>;
 }
-export default function RealtimeKitRoom({authToken,role,onLeave}:{authToken:string;role:Role;onLeave:()=>void}){
+export default function RealtimeKitRoom({authToken,role,onLeave,onJoined}:{authToken:string;role:Role;onLeave:()=>void;onJoined?:()=>void}){
  const [meeting,initMeeting]=useRealtimeKitClient();
+ const onJoinedRef=useRef(onJoined);
+ useEffect(()=>{onJoinedRef.current=onJoined;},[onJoined]);
  const [error,setError]=useState("");
  const [leaving,setLeaving]=useState(false);
  useEffect(()=>{
@@ -22,6 +24,20 @@ export default function RealtimeKitRoom({authToken,role,onLeave}:{authToken:stri
   });
   return()=>{active=false;};
  },[authToken,role,initMeeting]);
+ useEffect(()=>{
+  if(!meeting)return;
+  let notified=false;
+  const handleRoomJoined=()=>{
+   if(notified)return;
+   notified=true;
+   onJoinedRef.current?.();
+  };
+  meeting.self.on("roomJoined",handleRoomJoined);
+  if(meeting.self.roomJoined||meeting.self.roomState==="joined")handleRoomJoined();
+  return()=>{
+   meeting.self.off("roomJoined",handleRoomJoined);
+  };
+ },[meeting]);
  useEffect(()=>()=>{if(meeting)void meeting.leave().catch(()=>{});},[meeting]);
  async function leave(){
   if(leaving)return;
