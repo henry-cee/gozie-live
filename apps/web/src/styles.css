@@ -233,3 +233,27 @@
  .settings-page h2{font-size:23px}
 }
 
+
+
+/* GOZIE LIVE: keep account navigation in the sidebar */
+.studio-sidebar{
+ display:flex;
+ flex-direction:column;
+ height:calc(100vh - 92px);
+ min-height:420px;
+}
+.studio-sidebar .sidebar-nav{
+ margin-top:auto;
+ grid-template-columns:1fr;
+}
+@media(max-width:700px){
+ .studio-sidebar{
+  display:flex;
+  height:auto;
+  min-height:0;
+ }
+ .studio-sidebar .sidebar-nav{
+  margin-top:17px;
+  grid-template-columns:1fr;
+ }
+}
