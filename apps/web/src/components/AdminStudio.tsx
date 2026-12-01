@@ -353,7 +353,7 @@ export default function AdminStudio({userEmail,onSignOut}:{userEmail:string;onSi
       {detail.assets.map(asset=>{
        const isOnAir=detail.session.on_air_asset_id===asset.id;
        return <div className="asset-item media-library-item" key={asset.id}><span>{asset.asset_kind.toUpperCase()}</span><div><b>{asset.file_name}</b><small>{asset.content_type}{isOnAir?" · ON SCREEN":""}</small></div><div className="media-item-actions">
-        <button type="button" className={isOnAir?"secondary-button":"primary-button"} onClick={()=>void putMediaOnScreen(isOnAir?null:asset.id,isOnAir?false:Boolean(detail.session.on_air_audio_muted))}>{isOnAir?"Take off screen":"Put on screen"}</button>
+        <button type="button" className={isOnAir?"secondary-button":"primary-button"} onClick={()=>void putMediaOnScreen(isOnAir?null:asset.id,false)}>{isOnAir?"Take off screen":"Put on screen"}</button>
         {isOnAir&&asset.asset_kind!=="image"&&<button type="button" className="secondary-button" onClick={()=>void toggleMediaAudio()}>{detail.session.on_air_audio_muted?"Unmute media":"Mute media"}</button>}
         <button type="button" className="danger-button" onClick={()=>void deleteMedia(asset)}><Square size={13}/> Delete</button>
        </div></div>;
