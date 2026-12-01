@@ -431,3 +431,39 @@
  .rtk-room-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}
  .rtk-room-actions button{min-width:0;padding-inline:9px;font-size:10px}
 }
+
+
+/* Host on-air camera selector */
+.host-camera-selector{display:flex;flex-direction:column;gap:10px;padding:14px;margin:12px 0;border:1px solid var(--appearance-border,#444);border-radius:14px;background:var(--appearance-option-bg,#181818)}
+.host-camera-selector-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.host-camera-selector-heading>div{display:flex;flex-direction:column;gap:3px}
+.host-camera-selector-heading>b,.host-camera-selector-heading div>b{font-size:13px}
+.host-camera-selector-list{display:flex;flex-wrap:wrap;gap:8px}
+.host-camera-choice{display:flex;align-items:center;gap:7px;padding:9px 11px;min-height:40px;border:1px solid var(--appearance-border,#444);border-radius:10px;background:transparent;color:inherit;cursor:pointer;font:inherit;font-size:12px}
+.host-camera-choice small{color:var(--appearance-muted,#aaa);font-size:10px}
+.host-camera-choice.selected{border-color:var(--gozie-accent);background:color-mix(in srgb,var(--gozie-accent) 14%,transparent)}
+.host-camera-choice:disabled{opacity:.5;cursor:not-allowed}
+.host-camera-selector .inline-error{margin:0}
+.host-camera-tools{width:100%}
+
+/* Admin media actions and viewer on-air layer */
+.media-item-actions,.programme-audio-controls,.public-recording-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.media-item-actions button,.programme-audio-controls button{white-space:nowrap}
+.media-item-actions .primary-button,.media-item-actions .secondary-button,.media-item-actions .danger-button{padding:8px 10px;font-size:11px}
+.recording-downloads{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.recording-downloads .danger-button{padding:8px 10px;font-size:11px}
+.on-air-media-player{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:220px;background:#080808;border-radius:14px;overflow:hidden}
+.on-air-media-label{align-self:stretch;display:flex;align-items:center;gap:7px;padding:8px 12px;background:#181818;color:#f1f1f1;font-size:11px}
+.on-air-media-player img,.on-air-media-player video{width:100%;max-height:70vh;object-fit:contain;background:#000}
+.on-air-media-player audio{width:min(90%,620px)}
+.public-recording-actions{justify-content:flex-end}
+@media(max-width:650px){
+ .media-library-item{align-items:flex-start;flex-wrap:wrap}
+ .media-item-actions{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .media-item-actions button{justify-content:center}
+ .programme-audio-controls{display:grid;grid-template-columns:1fr;width:100%}
+ .recording-downloads{width:100%}
+ .recording-downloads>a,.recording-downloads>button{flex:1;justify-content:center}
+ .host-camera-selector-list{display:grid;grid-template-columns:1fr}
+ .host-camera-choice{width:100%;justify-content:flex-start}
+}
